@@ -1,0 +1,154 @@
+{
+  "upstream": "10.0.16",
+  "advisories": [
+    {
+      "id": "CVE-2026-118738",
+      "issue": "https://github.com/marius-bughiu/diagnostics/issues/1",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-128145",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/1",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133284",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/2",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133285",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/3",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133286",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/4",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133287",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/5",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133288",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/1",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133289",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/2",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133290",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/6",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133291",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/3",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133292",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/4",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133293",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/7",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133295",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/5",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133296",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/6",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133297",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/7",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133298",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/8",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133299",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/9",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133301",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/8",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-133302",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/10",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-135352",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/9",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136567",
+      "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/1",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136568",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/11",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136570",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/10",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136572",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/12",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136580",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/13",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-136581",
+      "issue": "https://github.com/marius-bughiu/aspnetcore/issues/14",
+      "disposition": "pending"
+    },
+    {
+      "id": "CVE-2026-139922",
+      "issue": "https://github.com/marius-bughiu/runtime/issues/11",
+      "disposition": "pending"
+    },
+    {
+      "id": "GHSA-hq73-g22q-j6rf",
+      "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/2",
+      "disposition": "pending"
+    }
+  ],
+  "candidates": {
+    "dotnet": null,
+    "runtime": null,
+    "aspnetcore": null,
+    "sdk": null,
+    "installer": null,
+    "NuGet.Client": null,
+    "diagnostics": null
+  }
+}

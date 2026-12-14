@@ -10,7 +10,15 @@ from pathlib import Path, PurePosixPath
 from xml.dom import minidom
 from xml.etree import ElementTree as ET
 
-PRODUCTS = {"dotnet", "runtime", "aspnetcore", "sdk", "installer", "NuGet.Client", "diagnostics"}
+from train_products import TRAIN_PACKAGES, train_product_version, verify_products
+
+PROJECT_URL = "https://github.com/marius-bughiu/dotnet"
+PRODUCTS = {
+    "dotnet": ".NET 8 SDK source build", "runtime": ".NET 8 runtime",
+    "aspnetcore": "ASP.NET Core 8", "sdk": ".NET 8 SDK toolset",
+    "installer": ".NET 8 SDK installer", "NuGet.Client": "NuGet client for .NET 8",
+    "diagnostics": ".NET 8 diagnostics tools",
+}
 ARCHIVES = (".tar.gz", ".tgz", ".zip", ".exe", ".msi", ".pkg", ".deb", ".rpm")
 PUBLIC_LIBRARY_IDS = {
     "system.formats.cbor", "system.security.cryptography.cose", "system.net.http.winhttphandler",
@@ -35,6 +43,10 @@ def child(parent, name):
 
 def qname(parent, name):
     return parent.tag.rpartition("}")[0] + "}" + name if "}" in parent.tag else name
+
+def field(parent, name):
+    element = child(parent, name)
+    return element if element is not None else ET.SubElement(parent, qname(parent, name))
 
 def xml(root):
     # NuGet and OPC consumers expect a default namespace, rather than prefixed elements.
@@ -65,39 +77,55 @@ def public_product(component, pkg_id):
     return (pkg_id.lower() in PUBLIC_LIBRARY_IDS or
             (component == "NuGet.Client" and pkg_id.lower().startswith("nuget.")))
 
-def rename_core_identifier(data, old_id, new_id):
+def rewrite_core_properties(data, old_id, new_id, version):
     # Keep namespace prefixes that can appear in xsi:type attribute values.
     props = minidom.parseString(data)
     for node in props.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "identifier"):
         if node.firstChild and node.firstChild.nodeValue == old_id:
             node.firstChild.nodeValue = new_id
+    if version:
+        namespace = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+        for node in props.getElementsByTagNameNS(namespace, "version"):
+            if node.firstChild:
+                node.firstChild.nodeValue = version
+            else:
+                node.appendChild(props.createTextNode(version))
     return props.toxml(encoding="utf-8")
 
-def rewrite(source, destination, repo, commit, names):
+def rewrite(source, destination, repo, commit, names, public_version=None):
     with zipfile.ZipFile(source) as zin:
         manifest, root, meta, old_id, version = metadata(zin)
         new_id = names.get(old_id.casefold(), old_id)
         if len(new_id) > 100:
             raise ValueError("Public package ID exceeds NuGet's 100-character limit: " + new_id)
         rebrand = old_id != new_id
+        if public_version:
+            if not rebrand:
+                raise ValueError("Train package versions require a prefixed package ID")
+            version = public_version
+            child(meta, "version").text = version
         new_manifest = new_id+".nuspec" if rebrand else manifest
         child(meta, "id").text = new_id
-        origin = child(meta, "repository")
-        if origin is None:
-            origin = ET.SubElement(meta, qname(meta,"repository"))
+        origin = field(meta, "repository")
         origin.attrib.update(type="git",url="https://github.com/"+repo,commit=commit)
+        field(meta, "projectUrl").text = PROJECT_URL
+        field(meta, "title").text = f"Forever CLR build of {old_id}"
+        description = field(meta, "description")
+        description.text = (
+            f"Forever CLR community build of {old_id} for .NET 8 post-EOL maintenance. "
+            + (description.text or "")
+        ).rstrip()
+        tags = field(meta, "tags")
+        existing = tags.text or ""
+        seen = set(re.split(r"[\s,;]+", existing.casefold()))
+        additions = [tag for tag in ("ForeverCLR", "dotnet-8", "net8", "post-EOL") if tag.casefold() not in seen]
+        tags.text = " ".join([existing, *additions]).strip()
         for dep in meta.findall(".//{*}dependency"):
             actual = dep.get("id","")
             if actual.casefold() in names:
                 dep.set("id",names[actual.casefold()])
-        if rebrand:
-            title = child(meta, "title")
-            if title is None:
-                title = ET.SubElement(meta, qname(meta,"title"))
-            title.text = f"Forever CLR build of {old_id}"
-            description = child(meta, "description")
-            if description is not None:
-                description.text = f"Forever CLR build of {old_id} from {repo}. " + (description.text or "")
+                if public_version:
+                    dep.set("version", "[" + public_version + "]")
         output = destination/f"{new_id}.{version}.nupkg"
         if output.exists():
             raise ValueError("Duplicate staged package: "+str(output))
@@ -121,7 +149,7 @@ def rewrite(source, destination, repo, commit, names):
                             entry.set("PartName","/"+new_manifest)
                     data = xml(types)
                 elif rebrand and name.endswith(".psmdcp"):
-                    data = rename_core_identifier(data, old_id, new_id)
+                    data = rewrite_core_properties(data, old_id, new_id, public_version)
                 elif (rebrand and old_id.casefold() == "microsoft.net.build.containers" and
                       name.casefold().endswith("/microsoft.net.build.containers.targets")):
                     # The target detects a direct PackageReference by ID. Leave task,
@@ -165,13 +193,18 @@ def inventory(stage):
         raise ValueError("No build products")
     return files
 
-def prepare(stage, out, repo, commit, prefix):
+def prepare(stage, out, repo, commit, prefix, train_version=None, source_root=None):
     component = repo.split("/")[-1]
     if component not in PRODUCTS or not re.fullmatch("[0-9a-f]{40}",commit):
         raise ValueError("Unrecognized release source")
     if prefix and not ID.fullmatch(prefix):
         raise ValueError("Invalid public package prefix")
     paths = inventory(stage)
+    public_version = train_product_version(train_version) if train_version else None
+    if train_version:
+        if prefix != "Forever":
+            raise ValueError("Train packages require the repository prefix Forever")
+        verify_products(component, paths, source_root, public_version)
     for name in ("files","github-packages","nuget-org"):
         (out/name).mkdir(parents=True,exist_ok=False)
     packages = {}
@@ -183,17 +216,27 @@ def prepare(stage, out, repo, commit, prefix):
                 *_,pkg_id,version = metadata(z)
             if pkg_id.casefold() in packages:
                 raise ValueError("Duplicate package ID in candidate: "+pkg_id)
+            if public_version and component in {"runtime", "aspnetcore"} and not public_product(component,pkg_id):
+                if version != public_version:
+                    raise ValueError(f"{pkg_id} runtime pack was built as {version}; expected {public_version}")
             packages[pkg_id.casefold()] = (pkg_id,path)
     names = {key:prefix+"."+pkg for key,(pkg,path) in packages.items() if prefix and public_product(component,pkg)}
+    dependency_names = dict(names)
+    if public_version:
+        for cohort in TRAIN_PACKAGES.values():
+            dependency_names.update({pkg.casefold(): prefix+"."+pkg for pkg in cohort})
     for key,(pkg,path) in packages.items():
         rewrite(path,out/"github-packages",repo,commit,{})
         if key in names:
-            rewrite(path,out/"nuget-org",repo,commit,names)
+            rewrite(path,out/"nuget-org",repo,commit,dependency_names,public_version)
     if any((out/"files").iterdir()):
         (out/"files"/"SHA256SUMS").write_text("".join(
             f"{sha(p)}  {p.name}\n" for p in sorted((out/"files").iterdir())))
     sums = {str(p.relative_to(out)):sha(p) for p in sorted(out.rglob("*")) if p.is_file()}
-    (out/"inventory.json").write_text(json.dumps({"repository":repo,"commit":commit,"sha256":sums},indent=2)+"\n")
+    report = {"repository":repo,"commit":commit,"sha256":sums}
+    if public_version:
+        report.update(train_version=train_version, product_version=public_version)
+    (out/"inventory.json").write_text(json.dumps(report,indent=2)+"\n")
     print("\n".join(sums))
 
 if __name__=="__main__":
@@ -203,5 +246,7 @@ if __name__=="__main__":
     parser.add_argument("repository")
     parser.add_argument("commit")
     parser.add_argument("--prefix",default="")
+    parser.add_argument("--train-version", help="Upstream .NET 10 patch for an explicitly versioned Forever CLR candidate")
+    parser.add_argument("--source-root", type=Path, help="Checkout of the exact native component build commit")
     args = parser.parse_args()
-    prepare(args.stage,args.out,args.repository,args.commit,args.prefix)
+    prepare(args.stage,args.out,args.repository,args.commit,args.prefix,args.train_version,args.source_root)

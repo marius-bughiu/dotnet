@@ -1,0 +1,100 @@
+"""Exercise native product identity checks, independent of source code changes."""
+import io
+import json
+from pathlib import Path
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+from packages import metadata, prepare
+from train_products import train_product_version, verify_products
+
+
+class TrainProducts(unittest.TestCase):
+    runtime = '8.0.116'
+    sdk = '8.0.134-forever.116'
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = self.root / 'source'
+        self.files = self.root / 'files'
+        self.files.mkdir()
+        (self.source/'eng').mkdir(parents=True)
+
+    def source_version(self, name, value):
+        (self.source/'eng/Versions.props').write_text(
+            f'<Project><PropertyGroup><{name}>{value}</{name}></PropertyGroup></Project>')
+
+    def test_patch_bounds(self):
+        self.assertEqual(train_product_version('10.0.1'), '8.0.101')
+        self.assertEqual(train_product_version('10.0.99'), '8.0.199')
+        for version in ('10.0.0', '10.0.100', '10.0.01', '10.0.-1', '9.0.16'):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                train_product_version(version)
+
+    def runtime_archive(self, deps_version):
+        archive = self.files / f'dotnet-runtime-{self.runtime}-linux-x64.tar.gz'
+        prefix = f'shared/Microsoft.NETCore.App/{self.runtime}/'
+        deps = {'libraries': {f'Microsoft.NETCore.App.Runtime.linux-x64/{deps_version}': {}}}
+        with tarfile.open(archive, 'w:gz') as tar:
+            for name, data in {'.version': 'a'*40+'\n'+self.runtime,
+                               'System.Private.CoreLib.dll': 'payload',
+                               'Microsoft.NETCore.App.deps.json': json.dumps(deps)}.items():
+                item = tarfile.TarInfo('./'+prefix+name)
+                content = data.encode()
+                item.size = len(content)
+                tar.addfile(item, io.BytesIO(content))
+        return archive
+
+    def test_runtime_source_and_embedded_manifests_must_agree(self):
+        self.source_version('ProductVersion', self.runtime)
+        archive = self.runtime_archive(self.runtime)
+        verify_products('runtime',[archive],self.source,self.runtime)
+        self.runtime_archive('8.0.34')
+        with self.assertRaisesRegex(ValueError, 'does not describe'):
+            verify_products('runtime',[archive],self.source,self.runtime)
+        self.source_version('ProductVersion', '8.0.34')
+        with self.assertRaisesRegex(ValueError, 'runtime source ProductVersion'):
+            verify_products('runtime',[archive],self.source,self.runtime)
+
+    def test_train_updates_cross_repo_dependency_and_preserves_external_range(self):
+        stage = self.root/'stage'
+        packages = stage/'packages'
+        packages.mkdir(parents=True)
+        manifest = """<package><metadata><id>NuGet.Protocol</id><version>6.8.2</version>
+          <dependencies><group targetFramework="net8.0">
+            <dependency id="system.formats.cbor" version="[8.0.0,9.0.0)"/>
+            <dependency id="Other.Library" version="[1.2.0,2.0.0)"/>
+          </group></dependencies></metadata></package>"""
+        with zipfile.ZipFile(packages/'NuGet.Protocol.6.8.2.nupkg','w') as package:
+            package.writestr('NuGet.Protocol.nuspec',manifest)
+        out = self.root/'out'
+        prepare(stage,out,'marius-bughiu/NuGet.Client','a'*40,'Forever','10.0.16')
+        with zipfile.ZipFile(out/'nuget-org/Forever.NuGet.Protocol.8.0.116.nupkg') as package:
+            _,_,meta,_,_=metadata(package)
+            deps={d.get('id'):d.get('version') for d in meta.findall('.//{*}dependency')}
+            self.assertEqual(deps,{'Forever.System.Formats.Cbor':'[8.0.116]','Other.Library':'[1.2.0,2.0.0)'})
+
+    def test_sdk_internal_identity_and_source_baseline(self):
+        self.source_version('VersionPrefix', '8.0.134')
+        archive = self.files/f'dotnet-toolset-internal-{self.sdk}.zip'
+        for version in (self.sdk,'8.0.134'):
+            with zipfile.ZipFile(archive,'w') as bundle:
+                bundle.writestr('dotnet.dll', b'payload')
+                bundle.writestr('.version', 'a'*40+'\n'+self.sdk)
+                bundle.writestr('.toolsetversion', 'a'*40+'\n'+version)
+            if version == self.sdk:
+                verify_products('sdk',[archive],self.source,self.runtime)
+            else:
+                with self.assertRaisesRegex(ValueError, 'toolsetversion'):
+                    verify_products('sdk',[archive],self.source,self.runtime)
+        self.source_version('VersionPrefix','8.0.135')
+        with self.assertRaisesRegex(ValueError, 'release archives'):
+            verify_products('sdk',[archive],self.source,self.runtime)
+
+
+if __name__ == '__main__':
+    unittest.main()

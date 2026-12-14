@@ -38,7 +38,7 @@ def release_input():
     tag = os.environ["INPUT_TAG"]
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}",tag) or tag.endswith((".",".lock")) or ".." in tag:
         raise ValueError("Expected a release tag, e.g. community-8.0.35.1")
-    branches = {"runtime":"release/8.0","aspnetcore":"release/8.0","NuGet.Client":"net8-servicing","diagnostics":"net8-servicing"}
+    branches = {"runtime":"release/8.0","aspnetcore":"release/8.0","NuGet.Client":"release/8.0","diagnostics":"release/8.0"}
     branch = branches.get(name,"release/8.0.1xx")
     run = gh(f"repos/{repo}/actions/runs/{run_id}")
     expected = {"event":"workflow_dispatch","status":"completed","conclusion":"success",
@@ -112,36 +112,9 @@ def preflight():
     repo,_ = source()
     return check_release(out,repo,os.environ["INPUT_TAG"],os.environ["SOURCE_COMMIT"])
 
-def release():
-    info = preflight()
-    repo,_ = source()
-    out = Path("prepared")
-    tag,commit = os.environ["INPUT_TAG"],os.environ["SOURCE_COMMIT"]
-    if info is None:
-        notes = f"Forever CLR build from {repo} at {commit}.\n\n[Build run]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['INPUT_RUN']})."
-        cmd("gh","release","create",tag,"-R",repo,"--target",commit,"--draft","--title",tag,"--notes",notes)
-        info = check_release(out,repo,tag,commit)
-        if info is None:
-            raise RuntimeError("The newly created release could not be read")
-    assets = {a["name"] for a in info["assets"]}
-    intended = [out/"inventory.json",*sorted((out/"files").glob("*"))]
-    for path in intended:
-        if path.name not in assets:
-            cmd("gh","release","upload",tag,str(path),"-R",repo)
-    verified = check_release(out,repo,tag,commit)
-    if verified is None or {a["name"] for a in verified["assets"]}!={p.name for p in intended}:
-        raise ValueError("GitHub release asset verification failed")
-    if verified["isDraft"]:
-        cmd("gh","release","edit",tag,"-R",repo,"--draft=false")
-    if not check_tag(repo,tag,commit):
-        raise ValueError("Published release has no tag for its source commit")
-
 def feed(channel):
     out = Path("prepared")
-    if channel=="github-packages":
-        preflight()
-    else:
-        verify_inventory(out)
+    verify_inventory(out)
     files = sorted((out/channel).glob("*.nupkg"))
     if not files:
         print("No selected packages for "+channel)
@@ -161,8 +134,6 @@ if __name__=="__main__":
         release_input()
     elif operation=="check":
         preflight()
-    elif operation=="release":
-        release()
     elif operation in ("github-packages","nuget-org"):
         feed(operation)
     else:

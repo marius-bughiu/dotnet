@@ -5,7 +5,8 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from packages import child, metadata, prepare
+from xml.etree import ElementTree as ET
+from packages import PROJECT_URL, child, metadata, prepare
 
 def dotnet(path, *args):
     subprocess.run(["dotnet",*args],cwd=path,check=True)
@@ -30,6 +31,8 @@ def check(tmp):
         props = '<ItemGroup><None Update="NuGet.TestOne.props" Pack="true" PackagePath="buildTransitive/"/></ItemGroup>' if name=="One" else ""
         (folder/f"{name}.csproj").write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
         <TargetFramework>{target}</TargetFramework><PackageId>NuGet.Test{name}</PackageId>
+        <PackageTags>fixture NET8</PackageTags><Copyright>Upstream copyright</Copyright>
+        <PackageProjectUrl>https://example.test/</PackageProjectUrl><PackageLicenseExpression>MIT</PackageLicenseExpression>
         <AssemblyName>Original.{name}</AssemblyName><Version>1.0.0</Version></PropertyGroup>{dependency}{props}</Project>''')
         (folder/"Code.cs").write_text('public class A {public static string Value => "ok";}' if name=="One" else
                                      'public class B {public static string Value => A.Value;}')
@@ -44,15 +47,16 @@ def check(tmp):
                 _, _, original, original_id, _ = metadata(a)
                 _, _, prepared, prepared_id, _ = metadata(b)
                 assert prepared_id == prefix + original_id
-                assert child(prepared,"authors").text == child(original,"authors").text
-                if prefix:
-                    assert child(prepared,"title").text == "Forever CLR build of " + original_id
-                    assert child(prepared,"description").text == (
-                        f"Forever CLR build of {original_id} from marius-bughiu/NuGet.Client. " +
-                        child(original,"description").text)
-                else:
-                    assert prepared.findtext("{*}title") == original.findtext("{*}title")
-                    assert prepared.findtext("{*}description") == original.findtext("{*}description")
+                for key in ("authors", "copyright", "license"):
+                    assert child(prepared,key).text == child(original,key).text
+                assert child(prepared,"title").text == "Forever CLR build of " + original_id
+                assert child(prepared,"description").text == (
+                    f"Forever CLR community build of {original_id} for .NET 8 post-EOL maintenance. "
+                    + child(original,"description").text)
+                assert child(prepared,"projectUrl").text == PROJECT_URL
+                assert child(prepared,"tags").text.split() == ["fixture","NET8","ForeverCLR","dotnet-8","post-EOL"]
+                assert child(prepared,"repository").get("url") == "https://github.com/marius-bughiu/NuGet.Client"
+                assert child(prepared,"repository").get("commit") == "a"*40
                 for n in a.namelist():
                     if n.endswith(".dll"):
                         assert a.read(n)==b.read(n),n
@@ -65,7 +69,31 @@ def check(tmp):
     (app/"Program.cs").write_text('return B.Value=="ok" && typeof(A).Assembly.GetName().Name=="Original.One" && typeof(B).Assembly.GetName().Name=="Original.Two" ? 0 : 1;')
     dotnet(app,"restore","--source",str(out/"nuget-org"),"--packages",str(tmp/"cache"))
     dotnet(app,"run","--no-restore")
-    print("Both feeds preserve the DLL bytes; the public packages restore, import their MSBuild props and run.")
+    trained=tmp/"train"
+    prepare(stage,trained,"marius-bughiu/NuGet.Client","a"*40,"Forever","10.0.16")
+    report=json.loads((trained/"inventory.json").read_text())
+    assert report["train_version"]=="10.0.16" and report["product_version"]=="8.0.116"
+    for original in packages.glob("*.nupkg"):
+        with zipfile.ZipFile(original) as before:
+            *_, old_id, old_version=metadata(before)
+            with zipfile.ZipFile(trained/"github-packages"/original.name) as gh:
+                assert metadata(gh)[-2:]==(old_id,old_version)
+            with zipfile.ZipFile(trained/"nuget-org"/("Forever."+old_id+".8.0.116.nupkg")) as after:
+                _,_,meta,pkg_id,version=metadata(after)
+                assert (pkg_id,version)==("Forever."+old_id,"8.0.116")
+                properties=next(n for n in after.namelist() if n.endswith(".psmdcp"))
+                core=ET.fromstring(after.read(properties))
+                assert child(core,"identifier").text==pkg_id and child(core,"version").text==version
+                for item in before.namelist():
+                    if item.endswith(".dll"): assert before.read(item)==after.read(item)
+                if old_id=="NuGet.TestTwo":
+                    dep=meta.find(".//{*}dependency")
+                    assert dep.get("id")=="Forever.NuGet.TestOne" and dep.get("version")=="[8.0.116]"
+    project=app/"Consumer.csproj"
+    project.write_text(project.read_text().replace("TestPrefix.NuGet.TestTwo", "Forever.NuGet.TestTwo").replace('Version="1.0.0"', 'Version="8.0.116"'))
+    dotnet(app,"restore","--source",str(trained/"nuget-org"),"--packages",str(tmp/"train-cache"))
+    dotnet(app,"run","--no-restore")
+    print("Both ordinary and train packages restore and run with their original assemblies.")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as d:
