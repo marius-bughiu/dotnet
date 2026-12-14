@@ -13,8 +13,21 @@ on:
       destination:
         description: Where to publish
         type: choice
-        options: [preview, github, nuget-org, all]
+        options: [preview, train-stage]
         default: preview
+      train_version:
+        description: Upstream .NET 10 patch for train previews and staging (e.g. 10.0.16)
+        type: string
+        required: false
+      plan_sha:
+        description: Reviewed commit in marius-bughiu/dotnet containing the release plan (required for train-stage)
+        type: string
+        required: false
+env:
+  TRAIN_VERSION: ${{ inputs.train_version }}
+  PLAN_SHA: ${{ inputs.plan_sha }}
+  INPUT_RUN: ${{ inputs.build_run }}
+  INPUT_TAG: ${{ inputs.release_tag }}
 permissions: {}
 concurrency:
   group: fork-publish-${{ github.repository }}
@@ -25,8 +38,11 @@ jobs:
     permissions:
       actions: read
       contents: read
+      issues: read
+      pull-requests: read
     outputs:
       commit: ${{ steps.source.outputs.commit }}
+      original: ${{ steps.pack.outputs.original }}
       public: ${{ steps.pack.outputs.public }}
       prepared_id: ${{ steps.save.outputs.artifact-id }}
     steps:
@@ -42,8 +58,6 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_RUN: ${{ inputs.build_run }}
-          INPUT_TAG: ${{ inputs.release_tag }}
         run: python3 tooling/.github/fork-release/release.py source
       - name: Download the immutable build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -53,6 +67,20 @@ jobs:
           path: stage
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
+      - name: Read version declarations from the exact candidate commit
+        if: inputs.train_version != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.commit }}
+          path: candidate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /eng/Versions.props
+            /src/sdk/eng/Versions.props
+            /src/installer/eng/Versions.props
+            /src/runtime/eng/Versions.props
+            /src/aspnetcore/eng/Versions.props
       - name: Prepare release assets and both NuGet identities
         id: pack
         env:
@@ -60,23 +88,34 @@ jobs:
           DESTINATION: ${{ inputs.destination }}
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
-          python3 tooling/.github/fork-release/packages.py stage prepared "$GITHUB_REPOSITORY" "$SOURCE_COMMIT" --prefix "$PREFIX"
-          if [[ -z "$PREFIX" && ( "$DESTINATION" == all || "$DESTINATION" == nuget-org ) ]] && compgen -G 'prepared/github-packages/*.nupkg' > /dev/null; then
+          args=(--prefix "$PREFIX")
+          if [[ -n "$TRAIN_VERSION" ]]; then args+=(--train-version "$TRAIN_VERSION" --source-root candidate); fi
+          python3 tooling/.github/fork-release/packages.py stage prepared "$GITHUB_REPOSITORY" "$SOURCE_COMMIT" "${args[@]}"
+          if [[ -z "$PREFIX" && "$DESTINATION" == train-stage ]] && compgen -G 'prepared/github-packages/*.nupkg' > /dev/null; then
             echo "::error::Set the NUGET_PREFIX repository variable before requesting nuget.org publication."
             exit 1
           fi
+          if compgen -G 'prepared/github-packages/*.nupkg' > /dev/null; then echo 'original=true'; else echo 'original=false'; fi >> "$GITHUB_OUTPUT"
           if compgen -G 'prepared/nuget-org/*.nupkg' > /dev/null; then echo 'public=true'; else echo 'public=false'; fi >> "$GITHUB_OUTPUT"
           printf '\x60\x60\x60json\n' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum prepared/inventory.json | awk '{print "digest=" $1}' >> "$GITHUB_OUTPUT"
           cat prepared/inventory.json >> "$GITHUB_STEP_SUMMARY"
           printf '\x60\x60\x60\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Check GitHub release tag and asset compatibility
-        if: inputs.destination != 'nuget-org'
+        if: inputs.destination == 'preview'
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_RUN: ${{ inputs.build_run }}
-          INPUT_TAG: ${{ inputs.release_tag }}
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: python3 tooling/.github/fork-release/release.py check
+      - name: Verify the reviewed plan and its candidate inventory
+        if: inputs.destination == 'train-stage'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: &authorize >-
+          python3 tooling/.github/fork-release/train.py authorize
+          --version "$TRAIN_VERSION" --plan-sha "$PLAN_SHA"
+          --repository "$GITHUB_REPOSITORY" --run "$INPUT_RUN" --tag "$INPUT_TAG"
+          --inventory prepared/inventory.json
       - name: Save prepared release for inspection and publishing
         id: save
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,19 +125,27 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Save versioned preview inventory for release plan verification
+        if: inputs.destination == 'preview' && inputs.train_version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: train-inspected-${{ inputs.train_version }}-${{ inputs.build_run }}-${{ steps.pack.outputs.digest }}-${{ github.run_attempt }}
+          path: prepared/inventory.json
+          if-no-files-found: error
+          retention-days: 7
   github:
-    if: inputs.destination == 'github' || inputs.destination == 'all'
+    if: inputs.destination == 'train-stage' && needs.prepare.outputs.original == 'true'
     needs: prepare
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
+      issues: read
+      pull-requests: read
       packages: write
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       SOURCE_COMMIT: ${{ needs.prepare.outputs.commit }}
-      INPUT_RUN: ${{ inputs.build_run }}
-      INPUT_TAG: ${{ inputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,20 +164,22 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      - name: Recheck the reviewed plan before staging original package IDs
+        run: *authorize
       - name: Push original package IDs to GitHub Packages
         env:
           PACKAGE_TOKEN: ${{ github.token }}
         run: python3 tooling/.github/fork-release/release.py github-packages
-      - name: Upload and verify installers and archives, then publish the release
-        run: python3 tooling/.github/fork-release/release.py release
   nuget:
-    if: (inputs.destination == 'nuget-org' || inputs.destination == 'all') && needs.prepare.outputs.public == 'true'
+    if: inputs.destination == 'train-stage' && needs.prepare.outputs.public == 'true'
     needs: prepare
     runs-on: ubuntu-24.04
     environment: nuget-publish
     permissions:
       contents: read
       actions: read
+      issues: read
+      pull-requests: read
       id-token: write
     env:
       SOURCE_COMMIT: ${{ needs.prepare.outputs.commit }}
@@ -152,6 +201,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      - name: Recheck the reviewed plan before requesting a nuget.org push key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: *authorize
       - name: Get a short-lived nuget.org API key
         id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
