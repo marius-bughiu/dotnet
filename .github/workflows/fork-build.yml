@@ -1,0 +1,90 @@
+name: Build fork artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Validate packaging or build a publishable product candidate
+        type: choice
+        options: [validate, build]
+        default: validate
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require this fork’s servicing branch
+        env:
+          BRANCH: release/8.0.1xx
+          REPOSITORY: marius-bughiu/dotnet
+        run: |
+          test "$GITHUB_REPOSITORY" = "$REPOSITORY"
+          test "$GITHUB_REF" = "refs/heads/$BRANCH"
+      - name: Check out component build scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: component
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - name: Validate component entry points
+        shell: pwsh
+        run: |
+          $scripts = @(Get-ChildItem component/.github/fork-release -File | Where-Object Extension -in '.sh', '.ps1')
+          if ($scripts.Count -eq 0) { throw 'No component build entry points found.' }
+          foreach ($script in $scripts) {
+            if ($script.Extension -eq '.sh') {
+              bash -n $script.FullName
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            } else {
+              $parseErrors = $null
+              $null = [Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$parseErrors)
+              if ($parseErrors) { throw ($parseErrors -join [Environment]::NewLine) }
+            }
+          }
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/dotnet
+          ref: ${{ github.sha }}
+          path: tooling
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+      - name: Pack, restore and run a consumer with the public prefix
+        env:
+          FORK_VALIDATION_SDK_MAJOR: '8'
+        run: python3 tooling/.github/fork-release/test_packages.py
+  build:
+    if: inputs.operation == 'build'
+    needs: verify
+    runs-on: ${{ vars.NET8_VMR_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    steps:
+
+      - name: Check out fork at the dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          submodules: false
+          persist-credentials: false
+      - name: Create empty release stage
+        id: stage
+        shell: bash
+        run: |
+          stage=$(mktemp -d "$RUNNER_TEMP/fork-release.XXXXXXXX")
+          echo "RELEASE_STAGE=$stage" >> "$GITHUB_ENV"
+          echo "path=$stage" >> "$GITHUB_OUTPUT"
+      - name: Build and verify Linux x64 artifacts
+        shell: bash
+        run: bash .github/fork-release/run-container.sh
+      - name: Save candidate from this build attempt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-input-${{ github.run_attempt }}
+          path: ${{ steps.stage.outputs.path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
