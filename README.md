@@ -10,7 +10,7 @@ Forever CLR is an independent, open-source project that backports applicable sec
 
 ## Release versions
 
-Each stable Microsoft .NET 10 servicing release sets the cadence for one Forever CLR release. For .NET `10.0.P`, the Forever version is `8.0.(100 + P)`. This leaves room for Microsoft to issue an exceptional .NET 8 patch on its previous sequence. The `forever-` tag, feed and publisher identify the distribution.
+Each stable Microsoft .NET 10 servicing release sets the cadence for one Forever CLR release. For .NET `10.0.P`, the Forever version is `8.0.(100 + P)`. This leaves room for Microsoft to issue an exceptional .NET 8 patch on its previous sequence. The `forever-` tag, feed and publisher identify the distribution. Microsoft's numbering remains its own choice. Under the normal runtime roll-forward policy, an application that can use either installed runtime selects the higher compatible patch. Use separate installation directories when you need to select the Microsoft or Forever CLR distribution explicitly. [Runtime version selection](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)
 
 | Microsoft servicing release | Forever CLR release and public package version | GitHub tag |
 | --- | --- | --- |
