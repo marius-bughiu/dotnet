@@ -94,7 +94,9 @@
     {
       "id": "CVE-2026-133302",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/10",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 endpoint renderer has no CacheView component-output store.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Components/Endpoints/src/Rendering/EndpointHtmlRenderer.cs#L38"
     },
     {
       "id": "CVE-2026-135352",
@@ -109,7 +111,9 @@
     {
       "id": "CVE-2026-136568",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/11",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 framework uses MVC ValidationVisitor and does not include the Microsoft.Extensions.Validation package or ValidatableTypeInfo.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Mvc/Mvc.Core/src/ModelBinding/Validation/ValidationVisitor.cs#L17"
     },
     {
       "id": "CVE-2026-136570",
@@ -119,17 +123,23 @@
     {
       "id": "CVE-2026-136572",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/12",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 Razor Components endpoint setup predates the Blazor SSR client-validation cache.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Components/Endpoints/src/DependencyInjection/RazorComponentsServiceCollectionExtensions.cs#L25"
     },
     {
       "id": "CVE-2026-136580",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/13",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 SignalR dispatcher copies endpoint values when cloning a connection context. The forwarded IIS endpoint feature corrected in .NET 11 is absent.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/SignalR/common/Http.Connections/src/Internal/HttpConnectionDispatcher.cs#L580"
     },
     {
       "id": "CVE-2026-136581",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/14",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 SignInManager and Identity store interfaces predate the built-in passkey implementation.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Identity/Core/src/SignInManager.cs#L19"
     },
     {
       "id": "CVE-2026-139922",

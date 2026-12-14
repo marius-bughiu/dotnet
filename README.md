@@ -23,6 +23,8 @@ The first row identifies the target corresponding to the December 2026 .NET 10 r
 
 ## Security fixes and releases
 
+The [8.0.116 advisory assessment](.github/fork-release/trains/10.0.16.md) lists all 28 reviewed advisories, their .NET 8 scope and the corresponding backports.
+
 Track each advisory in the repository that owns the affected code. Review fixes announced for newer .NET versions for applicability to the .NET 8 sources. For each applicable advisory, record the backport commit and test evidence, then verify the fix is present in the shipped component and in any installer or SDK that includes it. Record the evidence for an unaffected component in its issue.
 
 A maintainer triggers publication once for the upstream servicing release after the whole set is resolved. One central GitHub Release collects the installers, archives, checksums and component inventory. Component builds and previews are available during review. [Release procedure](https://github.com/marius-bughiu/dotnet/blob/release/8.0.1xx/.github/fork-release/README.md)
