@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from packages import prepare
+from packages import child, metadata, prepare
 
 def dotnet(path, *args):
     subprocess.run(["dotnet",*args],cwd=path,check=True)
@@ -41,6 +41,18 @@ def check(tmp):
     for source in packages.glob("*.nupkg"):
         for channel,prefix in [("github-packages",""),("nuget-org","TestPrefix.")]:
             with zipfile.ZipFile(source) as a, zipfile.ZipFile(out/channel/(prefix+source.name)) as b:
+                _, _, original, original_id, _ = metadata(a)
+                _, _, prepared, prepared_id, _ = metadata(b)
+                assert prepared_id == prefix + original_id
+                assert child(prepared,"authors").text == child(original,"authors").text
+                if prefix:
+                    assert child(prepared,"title").text == "Forever CLR build of " + original_id
+                    assert child(prepared,"description").text == (
+                        f"Forever CLR build of {original_id} from marius-bughiu/NuGet.Client. " +
+                        child(original,"description").text)
+                else:
+                    assert prepared.findtext("{*}title") == original.findtext("{*}title")
+                    assert prepared.findtext("{*}description") == original.findtext("{*}description")
                 for n in a.namelist():
                     if n.endswith(".dll"):
                         assert a.read(n)==b.read(n),n

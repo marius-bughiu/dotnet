@@ -118,7 +118,7 @@ def release():
     out = Path("prepared")
     tag,commit = os.environ["INPUT_TAG"],os.environ["SOURCE_COMMIT"]
     if info is None:
-        notes = f"Community build from {repo} at {commit}.\n\n[Build run]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['INPUT_RUN']})."
+        notes = f"Forever CLR build from {repo} at {commit}.\n\n[Build run]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['INPUT_RUN']})."
         cmd("gh","release","create",tag,"-R",repo,"--target",commit,"--draft","--title",tag,"--notes",notes)
         info = check_release(out,repo,tag,commit)
         if info is None:

@@ -92,11 +92,12 @@ def rewrite(source, destination, repo, commit, names):
                 dep.set("id",names[actual.casefold()])
         if rebrand:
             title = child(meta, "title")
-            if title is not None:
-                title.text = new_id
+            if title is None:
+                title = ET.SubElement(meta, qname(meta,"title"))
+            title.text = f"Forever CLR build of {old_id}"
             description = child(meta, "description")
             if description is not None:
-                description.text = f"Community build from {repo}. " + (description.text or "")
+                description.text = f"Forever CLR build of {old_id} from {repo}. " + (description.text or "")
         output = destination/f"{new_id}.{version}.nupkg"
         if output.exists():
             raise ValueError("Duplicate staged package: "+str(output))
