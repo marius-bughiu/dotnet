@@ -1,3 +1,45 @@
+# Forever CLR for .NET 8
+
+Forever CLR is an independent, open-source project that backports applicable security fixes to .NET 8 after Microsoft support ended on November 10, 2026. This repository integrates the component sources and is the home for downloads and release notes. The project keeps the .NET 8 target framework and upstream assembly names. [Microsoft support lifecycle](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
+
+## Downloads and packages
+
+- **Installers and archives.** Each [Forever CLR release](https://github.com/marius-bughiu/dotnet/releases) lists its platforms, component versions, checksums and resolved advisories.
+- **NuGet.org.** Look for the `Forever.` package prefix and publisher `marius.bughiu`. For example, `Forever.NuGet.Protocol` provides the `NuGet.Protocol` assembly. [Publisher profile](https://www.nuget.org/profiles/marius.bughiu)
+- **GitHub Packages.** The fork feed serves original package IDs, including the packs the SDK resolves by name. Its NuGet v3 source is `https://nuget.pkg.github.com/marius-bughiu/index.json`. [GitHub Packages feed instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+
+## Release versions
+
+Each stable Microsoft .NET 10 servicing release sets the cadence for one Forever CLR release. For .NET `10.0.P`, the Forever version is `8.0.(100 + P)`. This leaves room for Microsoft to issue an exceptional .NET 8 patch on its previous sequence. The `forever-` tag, feed and publisher identify the distribution.
+
+| Microsoft servicing release | Forever CLR release and public package version | GitHub tag |
+| --- | --- | --- |
+| `10.0.16` | `8.0.116` | `forever-8.0.116` |
+| `10.0.17` (example) | `8.0.117` | `forever-8.0.117` |
+
+The first row identifies the target corresponding to the December 2026 .NET 10 release. A version is available once its release appears on the download page. The mapping covers patch numbers 1 through 99. A change of upstream major or exhaustion of this range requires a new, documented mapping. [Microsoft .NET 10 release manifest](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json)
+
+**The SDK has its own version.** Microsoft already shipped SDK `8.0.116`. The fork starts from SDK `8.0.134` in the `1xx` feature band. For distribution `8.0.116`, the intended SDK identity is `8.0.134-forever.116`, and the intended runtime identity is `8.0.116`. The SDK suffix is a prerelease identifier for SDK selection. To pin that SDK in `global.json`, use the exact SDK version in the release inventory and set `allowPrerelease` to `true`. GitHub Packages records the original-ID component versions separately. [SDK feature bands](https://learn.microsoft.com/en-us/dotnet/core/porting/versioning-sdk-msbuild-vs) · [SDK selection](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) · [Microsoft .NET 8 release manifest](https://builds.dotnet.microsoft.com/dotnet/release-metadata/8.0/releases.json)
+
+## Security fixes and releases
+
+Track each advisory in the repository that owns the affected code. Review fixes announced for newer .NET versions for applicability to the .NET 8 sources. For each applicable advisory, record the backport commit and test evidence, then verify the fix is present in the shipped component and in any installer or SDK that includes it. Record the evidence for an unaffected component in its issue.
+
+A maintainer triggers publication once for the upstream servicing release after the whole set is resolved. One central GitHub Release collects the installers, archives, checksums and component inventory. Component builds and previews are available during review. [Release procedure](https://github.com/marius-bughiu/dotnet/blob/release/8.0.1xx/.github/fork-release/README.md)
+
+| Component repository | Contents |
+| --- | --- |
+| [runtime](https://github.com/marius-bughiu/runtime) | CoreCLR, runtime packs and .NET libraries |
+| [aspnetcore](https://github.com/marius-bughiu/aspnetcore) | ASP.NET Core shared framework, packs and libraries |
+| [sdk](https://github.com/marius-bughiu/sdk) | SDK toolset, container tools and API compatibility tools |
+| [installer](https://github.com/marius-bughiu/installer) | Windows x64 SDK installer and ZIP |
+| [NuGet.Client](https://github.com/marius-bughiu/NuGet.Client) | NuGet.exe and NuGet client libraries |
+| [diagnostics](https://github.com/marius-bughiu/diagnostics) | Diagnostic tools and client library |
+
+---
+
+## Upstream project documentation
+
 # dotnet/dotnet - Home of the .NET VMR
 
 This repository is a **Virtual Monolithic Repository (VMR)** which includes all the source code and infrastructure needed to build the .NET SDK.
