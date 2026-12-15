@@ -72,15 +72,15 @@ def check(tmp):
     trained=tmp/"train"
     prepare(stage,trained,"marius-bughiu/NuGet.Client","a"*40,"Forever","10.0.16")
     report=json.loads((trained/"inventory.json").read_text())
-    assert report["train_version"]=="10.0.16" and report["product_version"]=="8.0.116"
+    assert report["train_version"]=="10.0.16" and report["product_version"]=="8.0.1160"
     for original in packages.glob("*.nupkg"):
         with zipfile.ZipFile(original) as before:
             *_, old_id, old_version=metadata(before)
             with zipfile.ZipFile(trained/"github-packages"/original.name) as gh:
                 assert metadata(gh)[-2:]==(old_id,old_version)
-            with zipfile.ZipFile(trained/"nuget-org"/("Forever."+old_id+".8.0.116.nupkg")) as after:
+            with zipfile.ZipFile(trained/"nuget-org"/("Forever."+old_id+".8.0.1160.nupkg")) as after:
                 _,_,meta,pkg_id,version=metadata(after)
-                assert (pkg_id,version)==("Forever."+old_id,"8.0.116")
+                assert (pkg_id,version)==("Forever."+old_id,"8.0.1160")
                 properties=next(n for n in after.namelist() if n.endswith(".psmdcp"))
                 core=ET.fromstring(after.read(properties))
                 assert child(core,"identifier").text==pkg_id and child(core,"version").text==version
@@ -88,9 +88,9 @@ def check(tmp):
                     if item.endswith(".dll"): assert before.read(item)==after.read(item)
                 if old_id=="NuGet.TestTwo":
                     dep=meta.find(".//{*}dependency")
-                    assert dep.get("id")=="Forever.NuGet.TestOne" and dep.get("version")=="[8.0.116]"
+                    assert dep.get("id")=="Forever.NuGet.TestOne" and dep.get("version")=="[8.0.1160]"
     project=app/"Consumer.csproj"
-    project.write_text(project.read_text().replace("TestPrefix.NuGet.TestTwo", "Forever.NuGet.TestTwo").replace('Version="1.0.0"', 'Version="8.0.116"'))
+    project.write_text(project.read_text().replace("TestPrefix.NuGet.TestTwo", "Forever.NuGet.TestTwo").replace('Version="1.0.0"', 'Version="8.0.1160"'))
     dotnet(app,"restore","--source",str(trained/"nuget-org"),"--packages",str(tmp/"train-cache"))
     dotnet(app,"run","--no-restore")
     print("Both ordinary and train packages restore and run with their original assemblies.")

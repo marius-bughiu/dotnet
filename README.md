@@ -10,16 +10,17 @@ Forever CLR is an independent, open-source project that backports applicable sec
 
 ## Release versions
 
-Each stable Microsoft .NET 10 servicing release sets the cadence for one Forever CLR release. For .NET `10.0.P`, the Forever version is `8.0.(100 + P)`. This leaves room for Microsoft to issue an exceptional .NET 8 patch on its previous sequence. The `forever-` tag, feed and publisher identify the distribution. Microsoft's numbering remains its own choice. Under the normal runtime roll-forward policy, an application that can use either installed runtime selects the higher compatible patch. Use separate installation directories when you need to select the Microsoft or Forever CLR distribution explicitly. [Runtime version selection](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)
+Each stable Microsoft .NET 10 servicing release sets the cadence for one regular Forever CLR release. For .NET `10.0.P`, the Forever runtime, ASP.NET Core and public NuGet packages use `8.0.(1000 + 10 × P + R)`. The release revision `R` starts at 0. Increase it only when a published Forever CLR release needs a correction. CI retries use the same release revision. The dedicated patch range leaves room for Microsoft to issue an exceptional .NET 8 patch on its previous sequence. Applications normally select the highest compatible installed runtime patch. Use separate installation directories to select a distribution explicitly. [Runtime version selection](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)
 
-| Microsoft servicing release | Forever CLR release and public package version | GitHub tag |
-| --- | --- | --- |
-| `10.0.16` | `8.0.116` | `forever-8.0.116` |
-| `10.0.17` (example) | `8.0.117` | `forever-8.0.117` |
+| Microsoft servicing release | Forever CLR release | Runtime and public package version | GitHub tag |
+| --- | --- | --- | --- |
+| `10.0.16` | Initial | `8.0.1160` | `forever-8.0.1160` |
+| `10.0.16` | First correction, if needed | `8.0.1161` | `forever-8.0.1161` |
+| `10.0.17` (example) | Initial | `8.0.1170` | `forever-8.0.1170` |
 
-The first row identifies the target corresponding to the December 2026 .NET 10 release. A version is available once its release appears on the download page. The mapping covers patch numbers 1 through 99. A change of upstream major or exhaustion of this range requires a new, documented mapping. [Microsoft .NET 10 release manifest](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json)
+A version is available once its release appears on the download page. This mapping covers upstream patch numbers 1 through 99 and release revisions 0 through 9. A new upstream major or exhaustion of this range requires a new mapping. [Microsoft .NET 10 release manifest](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json)
 
-**The SDK has its own version.** Microsoft already shipped SDK `8.0.116`. The fork starts from SDK `8.0.134` in the `1xx` feature band. For distribution `8.0.116`, the intended SDK identity is `8.0.134-forever.116`, and the intended runtime identity is `8.0.116`. The SDK suffix is a prerelease identifier for SDK selection. To pin that SDK in `global.json`, use the exact SDK version in the release inventory and set `allowPrerelease` to `true`. GitHub Packages records the original-ID component versions separately. [SDK feature bands](https://learn.microsoft.com/en-us/dotnet/core/porting/versioning-sdk-msbuild-vs) · [SDK selection](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) · [Microsoft .NET 8 release manifest](https://builds.dotnet.microsoft.com/dotnet/release-metadata/8.0/releases.json)
+**The SDK has its own version.** The fork starts from SDK `8.0.134` in the `1xx` feature band. Distribution `8.0.1160` uses SDK `8.0.134-forever.1160`. To pin it in `global.json`, use the exact SDK version in the release inventory and set `allowPrerelease` to `true`. GitHub Packages records the original-ID component versions separately. [SDK feature bands](https://learn.microsoft.com/en-us/dotnet/core/porting/versioning-sdk-msbuild-vs) · [SDK selection](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json)
 
 ## Security fixes and releases
 
@@ -27,7 +28,7 @@ The [8.0.116 advisory assessment](.github/fork-release/trains/10.0.16.md) lists 
 
 Track each advisory in the repository that owns the affected code. Review fixes announced for newer .NET versions for applicability to the .NET 8 sources. For each applicable advisory, record the backport commit and test evidence, then verify the fix is present in the shipped component and in any installer or SDK that includes it. Record the evidence for an unaffected component in its issue.
 
-A maintainer triggers publication once for the upstream servicing release after the whole set is resolved. One central GitHub Release collects the installers, archives, checksums and component inventory. Component builds and previews are available during review. [Release procedure](https://github.com/marius-bughiu/dotnet/blob/release/8.0.1xx/.github/fork-release/README.md)
+A maintainer triggers each reviewed publication after the whole set is resolved. Each published version has one central GitHub Release that collects the installers, archives, checksums and component inventory. Component builds and previews are available during review. [Release procedure](https://github.com/marius-bughiu/dotnet/blob/release/8.0.1xx/.github/fork-release/README.md)
 
 | Component repository | Contents |
 | --- | --- |

@@ -12,9 +12,12 @@ import train
 
 class TrainTests(unittest.TestCase):
     def test_numeric_scheme(self):
-        self.assertEqual(train.train_tag("10.0.13"), "forever-8.0.113")
-        self.assertEqual(train.train_tag("10.0.99"), "forever-8.0.199")
-        for version in ("10.0.0", "10.0.100", "11.0.1", "10.0.013", "10.0.16-preview"):
+        self.assertEqual(train.train_tag("10.0.13"), "forever-8.0.1130")
+        self.assertEqual(train.train_tag("10.0.99"), "forever-8.0.1990")
+        self.assertEqual(train.train_tag("10.0.16-r1"), "forever-8.0.1161")
+        self.assertEqual(train.train_tag("10.0.16-r9"), "forever-8.0.1169")
+        self.assertLess(train.train_tag("10.0.16-r9"), train.train_tag("10.0.17"))
+        for version in ("10.0.0", "10.0.100", "11.0.1", "10.0.013", "10.0.16-preview", "10.0.16-r0", "10.0.16-r10"):
             with self.assertRaises(ValueError):
                 train.train_tag(version)
 
@@ -28,11 +31,31 @@ class TrainTests(unittest.TestCase):
         self.assertEqual(train.cadence("10.0.16",rows)[0], {"nine","ten","eleven"})
         with patch.object(train,"api",return_value=[]), self.assertRaisesRegex(ValueError,"Previous"):
             train.cadence("10.0.18",rows)
-        releases = [{"tag_name":"forever-8.0.116","prerelease":False,"draft":False,"published_at":"2026-12-12"}]
+        releases = [{"tag_name":"forever-8.0.1160","prerelease":False,"draft":False,"published_at":"2026-12-12"}]
         with patch.object(train,"api",return_value=releases):
             self.assertEqual(train.cadence("10.0.18",rows)[0], {"next"})
         with self.assertRaises(ValueError):
             train.cadence("10.0.17",rows)
+
+    def test_correction_requires_previous_release_and_cannot_follow_a_newer_train(self):
+        rows = {"10.0": [
+            {"release-version": "10.0.16", "release-date": "2026-12-08", "cve-list": [{"cve-id": "first-cve"}]},
+            {"release-version": "10.0.17", "release-date": "2027-01-12", "cve-list": []},
+        ]}
+        public = [{"tag_name": tag, "prerelease": False, "draft": False, "published_at": date} for tag, date in (
+            ("forever-8.0.1160", "2026-12-10"), ("forever-8.0.1161", "2026-12-12"),
+            ("forever-8.0.1170", "2027-01-13"),
+        )]
+        with patch.object(train, "api", return_value=public[:1]):
+            self.assertEqual(train.cadence("10.0.16-r1", rows), ({"first-cve"}, "2026-12-10", public[0]))
+            with self.assertRaisesRegex(ValueError, "1161"):
+                train.cadence("10.0.16-r2", rows)
+        with patch.object(train, "api", return_value=public[:2]):
+            self.assertEqual(train.cadence("10.0.16-r2", rows)[2], public[1])
+            self.assertEqual(train.cadence("10.0.17", rows)[2], public[1])
+        with patch.object(train, "api", return_value=public):
+            with self.assertRaisesRegex(ValueError, "supersedes"):
+                train.cadence("10.0.16-r2", rows)
 
     def test_tracked_issue_gate(self):
         url = "https://github.com/marius-bughiu/runtime/issues/1"
@@ -87,7 +110,7 @@ class TrainTests(unittest.TestCase):
             out=path/"files"
             out.mkdir()
             (out/"tool.zip").write_bytes(b"sample")
-            inv={"repository":"marius-bughiu/dotnet","commit":sha,"train_version":"10.0.16","product_version":"8.0.116",
+            inv={"repository":"marius-bughiu/dotnet","commit":sha,"train_version":"10.0.16","product_version":"8.0.1160",
                  "sha256":{"files/tool.zip":train.file_sha(out/"tool.zip")}}
             (path/"inventory.json").write_text(json.dumps(inv))
             digest=train.file_sha(path/"inventory.json")

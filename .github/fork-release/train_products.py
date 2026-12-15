@@ -24,18 +24,30 @@ TRAIN_PACKAGES = {
 }
 
 
-def train_product_version(train):
-    match = re.fullmatch(r'10\.0\.([1-9][0-9]?)', train)
+def parse_train(train):
+    match = re.fullmatch(r'(10\.0\.([1-9][0-9]?))(?:-r([1-9]))?', train)
     if not match:
-        raise ValueError('Expected 10.0.P with P from 1 through 99. A new scheme is required at 100.')
-    return '8.0.' + str(100 + int(match[1]))
+        raise ValueError('Expected 10.0.P or 10.0.P-rN, with patch 1–99 and correction revision 1–9.')
+    return match[1], int(match[2]), int(match[3] or 0)
+
+
+def train_product_version(train):
+    _, patch, revision = parse_train(train)
+    return f'8.0.{1000 + 10 * patch + revision}'
 
 
 def source_properties(root, component, name):
     if root is None:
         raise ValueError('A train preview requires the source checkout for its build commit')
     path = root / ('src/' + name if component == 'dotnet' else '') / 'eng/Versions.props'
-    return ET.parse(path)
+    properties = ET.parse(path)
+    msbuild = '{http://schemas.microsoft.com/developer/msbuild/2003}'
+    if properties.getroot().tag == msbuild + 'Project':
+        # Read the same MSBuild property names from the original and SDK-style formats.
+        for element in properties.iter():
+            if element.tag.startswith(msbuild):
+                element.tag = element.tag[len(msbuild):]
+    return properties
 
 
 def sdk_baseline(root, component):
