@@ -188,8 +188,8 @@
   "additionalSourceFiles": {
     "src/aspnetcore/Directory.Build.targets": {
       "repository": "marius-bughiu/aspnetcore",
-      "commit": "303322d99161e1a049e150956c373f44576fa4ba",
-      "sha256": "e852425159d61894183db9bd12e5765f56258714b9db8d8bb183b7c04916ee47"
+      "commit": "c93c3a7518855772868c4f685d06f99062387ee2",
+      "sha256": "83ea59b1b5c200875da8e316bb8555acc6e22560d0f0f37062797231ad59208a"
     }
   }
 }
