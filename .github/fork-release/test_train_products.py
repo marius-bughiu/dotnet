@@ -8,7 +8,7 @@ import unittest
 import zipfile
 
 from packages import metadata, prepare
-from train_products import train_product_version, verify_products
+from train_products import sdk_baseline, train_product_version, verify_products
 
 
 class TrainProducts(unittest.TestCase):
@@ -27,6 +27,19 @@ class TrainProducts(unittest.TestCase):
     def source_version(self, name, value):
         (self.source/'eng/Versions.props').write_text(
             f'<Project><PropertyGroup><{name}>{value}</{name}></PropertyGroup></Project>')
+
+    def test_source_sdk_baseline_with_and_without_msbuild_namespace(self):
+        for namespace in ('', ' xmlns="http://schemas.microsoft.com/developer/msbuild/2003"'):
+            for component in ('sdk', 'installer', 'dotnet'):
+                with self.subTest(namespace=namespace, component=component):
+                    directory = self.source / ('src/installer/eng' if component == 'dotnet' else 'eng')
+                    directory.mkdir(parents=True, exist_ok=True)
+                    values = ('<VersionPrefix>8.0.134</VersionPrefix>' if component == 'sdk' else
+                              '<VersionMajor>8</VersionMajor><VersionMinor>0</VersionMinor>'
+                              '<VersionSDKMinor>1</VersionSDKMinor><VersionFeature>34</VersionFeature>')
+                    (directory / 'Versions.props').write_text(
+                        f'<Project{namespace}><PropertyGroup>{values}</PropertyGroup></Project>')
+                    self.assertEqual(sdk_baseline(self.source, component), '8.0.134')
 
     def test_patch_bounds(self):
         self.assertEqual(train_product_version('10.0.1'), '8.0.101')
