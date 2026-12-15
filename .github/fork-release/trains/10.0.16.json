@@ -4,7 +4,13 @@
     {
       "id": "CVE-2026-118738",
       "issue": "https://github.com/marius-bughiu/diagnostics/issues/1",
-      "disposition": "pending"
+      "disposition": "fixed",
+      "commit": "d1fc82fd49b7722d60efbda933b3706a7c355257",
+      "test": "https://github.com/marius-bughiu/diagnostics/actions/runs/49650885863",
+      "job": "windows",
+      "step": "Build and test managed diagnostics asset selection",
+      "test_source": "https://github.com/marius-bughiu/diagnostics/blob/d1fc82fd49b7722d60efbda933b3706a7c355257/src/tests/Microsoft.Diagnostics.DebugServices.UnitTests/LocalAssetTests.cs",
+      "coverage": "Windows local diagnostics asset selection, validation, staging, and symbol-provider reuse passed all 33 tests. The same run compiled dotnet-dump and Windows x64 SOS. The preview excludes those Windows debugger tools."
     },
     {
       "id": "CVE-2026-128145",
@@ -106,7 +112,13 @@
     {
       "id": "CVE-2026-136567",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "a13801c92dc72d1f2e33cb5736675463e6fbdb97",
+      "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49611371178",
+      "job": "regression",
+      "step": "Build the fork's test project and run its mapping regressions",
+      "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/a13801c92dc72d1f2e33cb5736675463e6fbdb97/test/NuGet.Core.Tests/NuGet.Configuration.Test/PackageSourceMappingCultureTests.cs",
+      "coverage": "The configuration test project passed the package source mapping and culture regression suite. The same workflow verified restore using the compiled NuGet configuration assembly in a private SDK."
     },
     {
       "id": "CVE-2026-136568",
@@ -149,13 +161,23 @@
     {
       "id": "GHSA-hq73-g22q-j6rf",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "0980bb4b83c763048e80aa082620a4a9a5a7b35b",
+      "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49648365706",
+      "job": "regression",
+      "step": "Build the fork's test project and run its credentials regressions",
+      "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/0980bb4b83c763048e80aa082620a4a9a5a7b35b/test/NuGet.Core.Tests/NuGet.Protocol.Tests/HttpSource/PackageSourceCredentialScopeTests.cs",
+      "coverage": "The NuGet.Protocol test project verified the package source credential scope and its handler integration on .NET 8."
     }
   ],
   "candidates": {
     "dotnet": null,
     "runtime": null,
-    "aspnetcore": null,
+    "aspnetcore": {
+      "build": 49648442226,
+      "preview": 49651625411,
+      "inventory_sha256": "56254f61481e6bb2fdf7244fd7896816df4b8261c357661a57701abb6d67272d"
+    },
     "sdk": null,
     "installer": null,
     "NuGet.Client": {
