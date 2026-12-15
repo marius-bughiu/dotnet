@@ -24,10 +24,13 @@ fi
 # release files owned by the runner user on persistent hosts.
 build_home=$(mktemp -d)
 trap 'rm -rf -- "$build_home"' EXIT
+# The host UID can be absent from the source-build image's passwd database.
+# .NET needs a private runtime directory for named mutexes in that case.
+mkdir -m 700 "$build_home/runtime"
 docker run --rm --init --platform linux/amd64 \
     --user "$(id -u):$(id -g)" \
     --mount "type=bind,source=$workspace,target=/vmr" \
     --mount "type=bind,source=$stage,target=/release-output" \
     --mount "type=bind,source=$build_home,target=/home/builder" \
-    --env HOME=/home/builder --env RELEASE_STAGE=/release-output \
+    --env HOME=/home/builder --env XDG_RUNTIME_DIR=/home/builder/runtime --env RELEASE_STAGE=/release-output \
     --workdir /vmr "$image" bash .github/fork-release/build.sh
