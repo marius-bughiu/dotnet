@@ -158,7 +158,15 @@
     "aspnetcore": null,
     "sdk": null,
     "installer": null,
-    "NuGet.Client": null,
-    "diagnostics": null
+    "NuGet.Client": {
+      "build": 49648478541,
+      "preview": 49649859761,
+      "inventory_sha256": "8033ead0b6d18579c2bc7256237b8b7292817df5a5ab26b6badc3c820359fa8f"
+    },
+    "diagnostics": {
+      "build": 49642210936,
+      "preview": 49642856282,
+      "inventory_sha256": "4d1ee110854d309ddeb617cab09b7f40279a70ba6b775d84b9b8093f655d75fe"
+    }
   }
 }
