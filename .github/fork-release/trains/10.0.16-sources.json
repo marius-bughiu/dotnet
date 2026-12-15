@@ -175,11 +175,11 @@
     }
   },
   "buildVersions": {
-    "runtime": "8.0.116",
-    "aspnetcore": "8.0.116",
-    "sdk": "8.0.134-forever.116",
-    "windowsInstaller": "8.0.134-forever.116",
-    "nugetClient": "6.8.2-forever.116"
+    "runtime": "8.0.1160",
+    "aspnetcore": "8.0.1160",
+    "sdk": "8.0.134-forever.1160",
+    "windowsInstaller": "8.0.134-forever.1160",
+    "nugetClient": "6.8.2-forever.1160"
   },
   "sourceVersionOverrides": {
     "src/runtime/eng/Versions.props": "ProductVersion and PatchVersion",

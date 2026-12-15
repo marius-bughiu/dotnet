@@ -48,7 +48,7 @@ class TrainProducts(unittest.TestCase):
             'runtime': f'<ProductVersion>{self.runtime}</ProductVersion>',
             'aspnetcore': '<AspNetCoreMajorVersion>8</AspNetCoreMajorVersion>'
                           '<AspNetCoreMinorVersion>0</AspNetCoreMinorVersion>'
-                          '<AspNetCorePatchVersion>116</AspNetCorePatchVersion>',
+                          '<AspNetCorePatchVersion>1160</AspNetCorePatchVersion>',
         }
         for component, values in versions.items():
             props = self.source / 'src' / component / 'eng' / 'Versions.props'
