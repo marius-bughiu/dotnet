@@ -182,8 +182,9 @@
     "nugetClient": "6.8.2-forever.116"
   },
   "sourceVersionOverrides": {
-    "src/runtime/eng/Versions.props": "ProductVersion",
-    "src/aspnetcore/eng/Versions.props": "AspNetCorePatchVersion"
+    "src/runtime/eng/Versions.props": "ProductVersion and PatchVersion",
+    "src/aspnetcore/eng/Versions.props": "AspNetCorePatchVersion",
+    "src/runtime/src/installer/pkg/sfx/Microsoft.NETCore.App/Microsoft.NETCore.App.Runtime.props": "Use the source-build commit for the runtime archive version file"
   },
   "additionalSourceFiles": {
     "src/aspnetcore/Directory.Build.targets": {
