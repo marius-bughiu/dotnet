@@ -15,27 +15,57 @@
     {
       "id": "CVE-2026-128145",
       "issue": "https://github.com/marius-bughiu/runtime/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "e80252df67d4205b25fed36fcd676f56c876adf7",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49640440277",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/e80252df67d4205b25fed36fcd676f56c876adf7/src/libraries/System.Formats.Cbor/tests/Reader/CborReaderTests.Map.cs#L19",
+      "coverage": "Seven cases on each of Linux .NET 8 and Windows .NET Framework verify reuse and discard across six valid map sizes, including 10,000 and 10,001 keys, and checkpoint restoration."
     },
     {
       "id": "CVE-2026-133284",
       "issue": "https://github.com/marius-bughiu/runtime/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "d0f35cb6096b34bd69c58daf9563daed2c8d0f82",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49651374266",
+      "job": "regression (ubuntu-24.04)",
+      "step": "Run the submitted test against the Linux implementation",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/d0f35cb6096b34bd69c58daf9563daed2c8d0f82/src/libraries/System.Security.Cryptography/tests/openssl-ocsp/verify.c",
+      "coverage": "The native shim fixture and 26 managed revocation cases passed on each of Ubuntu 22.04/OpenSSL 3.0.2 and Ubuntu 24.04/OpenSSL 3.0.13. Coverage includes ordinary no-result handling and valid delegated OCSP signing."
     },
     {
       "id": "CVE-2026-133285",
       "issue": "https://github.com/marius-bughiu/runtime/issues/3",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "88cb49a393a6c297781512712d9abf04f3643007",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611837355",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/88cb49a393a6c297781512712d9abf04f3643007/src/libraries/System.IO.Compression/tests/ZipArchive/zip_ReadTests.cs#L116",
+      "coverage": "Eighteen product tests on .NET 8 cover stored-entry read bounds, compression-method length selection, and ZIP64 field parsing."
     },
     {
       "id": "CVE-2026-133286",
       "issue": "https://github.com/marius-bughiu/runtime/issues/4",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "b2cf91789637cdc004ededd796e601210fbe0937",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611615591",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/b2cf91789637cdc004ededd796e601210fbe0937/src/libraries/System.Security.Cryptography.Cose/tests/CoseHeaderLabelTests.cs",
+      "coverage": "The complete header-label suite checks integer and string hash behavior on .NET 8 and the net462 build on Windows .NET Framework."
     },
     {
       "id": "CVE-2026-133287",
       "issue": "https://github.com/marius-bughiu/runtime/issues/5",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "774cd09604df9707fe495caf1e7b863ea49667af",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612020321",
+      "job": "test",
+      "step": "Build the Windows implementation and run the focused regression",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/774cd09604df9707fe495caf1e7b863ea49667af/src/libraries/System.Net.Http.WinHttpHandler/tests/UnitTests/WinHttpHandlerTest.cs",
+      "coverage": "Windows exercises the rebuilt handler using in-memory redirect callbacks and an unsent native request, checking its authentication-state and automatic-logon settings."
     },
     {
       "id": "CVE-2026-133288",
@@ -50,7 +80,13 @@
     {
       "id": "CVE-2026-133290",
       "issue": "https://github.com/marius-bughiu/runtime/issues/6",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "67b420f4a0a1449f493eef339909e5c260d40b9f",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612138617",
+      "job": "test",
+      "step": "Test the rebuilt managed and native libraries",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/67b420f4a0a1449f493eef339909e5c260d40b9f/src/libraries/System.Net.Security/tests/FunctionalTests/NegotiateAuthenticationKerberosTest.cs",
+      "coverage": "The rebuilt managed library and native GSS shim exercise PAC claim parsing and ordinary Kerberos authentication with a local MIT KDC on Linux."
     },
     {
       "id": "CVE-2026-133291",
@@ -65,7 +101,13 @@
     {
       "id": "CVE-2026-133293",
       "issue": "https://github.com/marius-bughiu/runtime/issues/7",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "3e2af908708f328afbf446eebb02cb496056a65a",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611970523",
+      "job": "test",
+      "step": "Build the Windows implementation and run the focused regression",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/3e2af908708f328afbf446eebb02cb496056a65a/src/libraries/System.Net.Sockets/tests/FunctionalTests/SendPacketsAsync.cs",
+      "coverage": "Windows exercises actual sockets send-packet cases, pin ownership before event-args disposal, and file-handle and buffer cleanup after an injected setup exception."
     },
     {
       "id": "CVE-2026-133295",
@@ -95,7 +137,13 @@
     {
       "id": "CVE-2026-133301",
       "issue": "https://github.com/marius-bughiu/runtime/issues/8",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "06d6d7dc5c3a4747cdb07745585628efee5998c4",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49650401159",
+      "job": "regression",
+      "step": "Run the submitted test against the Linux implementation",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/06d6d7dc5c3a4747cdb07745585628efee5998c4/src/libraries/System.Net.Security/tests/FunctionalTests/TransportContextTest.cs#L391",
+      "coverage": "The rebuilt .NET 8 SslStream passes 12 Linux and seven Windows endpoint-binding cases, including ordinary server-authenticated and mutual TLS and supported certificate signature algorithms."
     },
     {
       "id": "CVE-2026-133302",
@@ -107,7 +155,13 @@
     {
       "id": "CVE-2026-135352",
       "issue": "https://github.com/marius-bughiu/runtime/issues/9",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
+      "job": "package",
+      "step": "Verify the shipped Windows dependency and open its native API",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
     },
     {
       "id": "CVE-2026-136567",
@@ -130,7 +184,13 @@
     {
       "id": "CVE-2026-136570",
       "issue": "https://github.com/marius-bughiu/runtime/issues/10",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "98638d875250f60630b6929acc8728036def1d5e",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611727300",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/98638d875250f60630b6929acc8728036def1d5e/src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/CacheTests.cs",
+      "coverage": "Twelve .NET 8 cases verify retention limits in property, constructor-parameter and flags-enum caches with normal ASCII, UTF-8, escaped and recognized long names."
     },
     {
       "id": "CVE-2026-136572",
@@ -156,7 +216,13 @@
     {
       "id": "CVE-2026-139922",
       "issue": "https://github.com/marius-bughiu/runtime/issues/11",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
+      "job": "package",
+      "step": "Verify the shipped Windows dependency and open its native API",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
     },
     {
       "id": "GHSA-hq73-g22q-j6rf",
