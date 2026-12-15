@@ -70,12 +70,24 @@
     {
       "id": "CVE-2026-133288",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "87a1f2a4e32f7a895aa3fa169bdb68f678a02f58",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653514026",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/87a1f2a4e32f7a895aa3fa169bdb68f678a02f58/src/Servers/IIS/IIS/test/IISExpress.FunctionalTests/OutOfProcess/WebSocketLifetimeTests.cs",
+      "job": "iis-express",
+      "step": "Verify the normal close against the built module",
+      "coverage": "A normal IIS Express WebSocket close on the locally built x64 out-of-process module observes handler ownership and destruction. The same run compiles the module and exercises the native close ownership tests."
     },
     {
       "id": "CVE-2026-133289",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "9fe3bd5414b75764d79c268d8df65f900de1166c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519176",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/9fe3bd5414b75764d79c268d8df65f900de1166c/src/Identity/test/Identity.Test/UpperInvariantLookupNormalizerTest.cs",
+      "job": ".NET 8 Identity lookup normalization",
+      "step": "Run the regression tests",
+      "coverage": "Checks invariant normalization of ordinary names and email addresses using the compiled .NET 8 Identity source. The workflow also runs the net462 and netstandard2.0 builds on Windows."
     },
     {
       "id": "CVE-2026-133290",
@@ -91,12 +103,24 @@
     {
       "id": "CVE-2026-133291",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/3",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "1cc428d09a917e64f14a3a3fa0e3cb0ea767345a",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525800",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/1cc428d09a917e64f14a3a3fa0e3cb0ea767345a/src/Mvc/Mvc.Formatters.Xml/test/DependencyInjection/XmlSerializerMvcOptionsSetupTest.cs",
+      "job": ".NET 8 MVC XML validation",
+      "step": "Run the regression tests",
+      "coverage": "Exercises MVC XML serializer validation with ordinary concrete XML nodes and confirms unrelated property validation still runs."
     },
     {
       "id": "CVE-2026-133292",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/4",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "b10a2e68d0aac5a41099ea66dcb657b9e5a4099c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525259",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/b10a2e68d0aac5a41099ea66dcb657b9e5a4099c/src/Mvc/Mvc.NewtonsoftJson/test/NewtonsoftJsonInputFormatterTest.cs",
+      "job": ".NET 8 MVC Newtonsoft.Json error handling",
+      "step": "Run the regression tests",
+      "coverage": "Exercises the compiled MVC Newtonsoft formatter with ordinary configured validation limits, including cancellation of deserialization and the model-state error paths."
     },
     {
       "id": "CVE-2026-133293",
@@ -112,27 +136,57 @@
     {
       "id": "CVE-2026-133295",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/5",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "d46cf185ed553dcac12610bac73582abbdcd0857",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653518916",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/d46cf185ed553dcac12610bac73582abbdcd0857/src/Grpc/JsonTranscoding/test/Microsoft.AspNetCore.Grpc.JsonTranscoding.Tests/ConverterTests/JsonConverterReadTests.cs",
+      "job": ".NET 8 gRPC JSON Any conversion",
+      "step": "Run the regression tests",
+      "coverage": "Exercises the source-built converter on nine ordinary protobuf Any cases, including nested message round trip, streamed application fields and original input semantics."
     },
     {
       "id": "CVE-2026-133296",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/6",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "c5bb078fa657dabffdd8f14fab22cfb45ce232aa",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49642161839",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/c5bb078fa657dabffdd8f14fab22cfb45ce232aa/src/Servers/Kestrel/Core/test/StreamRequestBodyDataRateLimiterTest.cs",
+      "job": "kestrel",
+      "step": "Test clock-based accounting for both protocols",
+      "coverage": "Exercises per-stream HTTP/2 and HTTP/3 read accounting against a manual clock. A separate step in the same run verifies ordinary cancellation, sibling responses and connection reuse."
     },
     {
       "id": "CVE-2026-133297",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/7",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "7d64a9a5612bd4a670f8595e5315ec771c6c327d",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519051",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/7d64a9a5612bd4a670f8595e5315ec771c6c327d/src/Components/Server/test/Circuits/RemoteRendererTest.cs",
+      "job": ".NET 8 Blazor render batch lifetime",
+      "step": "Run the regression tests",
+      "coverage": "Checks render-batch buffer ownership through pending sends and their completion. The same workflow verifies SignalR reconnect sequencing."
     },
     {
       "id": "CVE-2026-133298",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/8",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "a2a00a16837fe2035211198cbb256a2c4be57c38",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513803",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/a2a00a16837fe2035211198cbb256a2c4be57c38/src/Mvc/test/Mvc.IntegrationTests/CollectionModelBinderIntegrationTest.cs",
+      "job": "regression",
+      "step": "Run Microsoft.AspNetCore.Mvc.IntegrationTests",
+      "coverage": "Checks MVC binding and validation of ordinary indexed collections using the actual integration pipeline and collection binder tests."
     },
     {
       "id": "CVE-2026-133299",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/9",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "8bedc3897604ee5aa154750c5537dfebbe92be2c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513833",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/8bedc3897604ee5aa154750c5537dfebbe92be2c/src/SignalR/common/Http.Connections/test/HttpConnectionDispatcherTests.cs",
+      "job": "regression",
+      "step": "Run Microsoft.AspNetCore.Http.Connections.Tests",
+      "coverage": "Checks eight SignalR send-loop and reconnect cases, including previous reader completion and sending through the replacement connection."
     },
     {
       "id": "CVE-2026-133301",
@@ -244,7 +298,11 @@
       "preview": 49651625411,
       "inventory_sha256": "56254f61481e6bb2fdf7244fd7896816df4b8261c357661a57701abb6d67272d"
     },
-    "sdk": null,
+    "sdk": {
+      "build": 49651568318,
+      "preview": 49654256949,
+      "inventory_sha256": "3816724f24c69ffa4450822f37a096c80f7895046c2af76141c2792d494a69ad"
+    },
     "installer": null,
     "NuGet.Client": {
       "build": 49648478541,
