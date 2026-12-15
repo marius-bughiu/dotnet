@@ -301,7 +301,11 @@
     },
     "sdk": null,
     "installer": null,
-    "NuGet.Client": null,
+    "NuGet.Client": {
+      "build": 49660479900,
+      "preview": 49661820829,
+      "inventory_sha256": "c9961dd86c5247516ba2ce598df6a2c0d13d66c9e3e30a07989df7f4089df9b6"
+    },
     "diagnostics": {
       "build": 49660617400,
       "preview": 49661074404,
