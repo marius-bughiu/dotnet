@@ -26,11 +26,12 @@ fi
 
 archive="$(pwd)/${archives[0]}"
 if [[ -f eng/ForeverRelease.props ]]; then
-    read -r expected_runtime sdk_suffix expected_nuget < <(python3 - <<'PYTHON'
+    read -r expected_runtime sdk_suffix expected_nuget nuget_assembly_build < <(python3 - <<'PYTHON'
 import xml.etree.ElementTree as ET
 props = ET.parse('eng/ForeverRelease.props')
 print(*(props.findtext('.//' + tag) for tag in
-        ('ForeverRuntimeVersion', 'ForeverSdkVersionSuffix', 'ForeverNuGetPackageVersion')))
+        ('ForeverRuntimeVersion', 'ForeverSdkVersionSuffix', 'ForeverNuGetPackageVersion',
+         'ForeverNuGetAssemblyBuildNumber')))
 PYTHON
     )
 else
@@ -72,7 +73,7 @@ from pathlib import Path
 import sys
 sdk = Path(sys.argv[1])
 libraries = json.loads((sdk / 'dotnet.deps.json').read_text())['libraries']
-for name in ('NuGet.Configuration', 'NuGet.Protocol'):
+for name in ('NuGet.Configuration', 'NuGet.Credentials', 'NuGet.Packaging', 'NuGet.Protocol', 'NuGet.Versioning'):
     assert (sdk / (name + '.dll')).stat().st_size
     assert name + '/' + sys.argv[2] in libraries, (name, sys.argv[2])
 PYTHON
@@ -80,8 +81,34 @@ PYTHON
     # Compile an app against the bundled targeting packs with no network restore.
     "$dotnet" new console -f net8.0 -o smoke --no-restore
     printf '%s\n' '<configuration><packageSources><clear /></packageSources></configuration>' > NuGet.Config
+    smoke_args=()
+    if [[ -n "$expected_runtime" ]]; then
+        cat > smoke/Program.cs <<'CSHARP'
+using System.Reflection;
+
+string sdkHome = args[0];
+Version expectedVersion = Version.Parse(args[1]);
+string[] assemblyNames = ["NuGet.Configuration", "NuGet.Credentials", "NuGet.Packaging",
+                          "NuGet.Protocol", "NuGet.Versioning"];
+foreach (string assemblyName in assemblyNames)
+{
+    string fileName = assemblyName + ".dll";
+    if (!File.Exists(Path.Combine(sdkHome, fileName)))
+        throw new FileNotFoundException($"Missing {fileName} in the SDK root.");
+    foreach (string file in Directory.EnumerateFiles(sdkHome, fileName, SearchOption.AllDirectories))
+    {
+        AssemblyName identity = AssemblyName.GetAssemblyName(file);
+        if (identity.Name != assemblyName || identity.Version != expectedVersion ||
+            Convert.ToHexString(identity.GetPublicKeyToken() ?? []) != "31BF3856AD364E35")
+            throw new InvalidOperationException($"Unexpected NuGet assembly identity for {file} ({identity.FullName}).");
+    }
+}
+Console.WriteLine($"Verified the original NuGet assembly version {expectedVersion} across the SDK.");
+CSHARP
+        smoke_args=(-- "$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build")
+    fi
     "$dotnet" restore smoke --configfile "$scratch/NuGet.Config"
-    "$dotnet" run --project smoke --no-restore
+    "$dotnet" run --project smoke --no-restore "${smoke_args[@]}"
 
     # Start an ordinary web application using the installed shared framework.
     "$dotnet" new web -f net8.0 -o web --no-restore
