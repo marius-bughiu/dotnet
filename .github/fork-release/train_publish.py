@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from packages import PRODUCTS, PROJECT_URL, metadata, sha
 from release import check_tag, cmd, release_info
+from train_products import parse_train, train_product_version
 
 
 CENTRAL = "marius-bughiu/dotnet"
@@ -18,8 +19,9 @@ CENTRAL = "marius-bughiu/dotnet"
 
 def collect(out, version, tag, plan_sha, plan, artifacts):
     plan_path = f".github/fork-release/trains/{version}.json"
+    upstream, _, revision = parse_train(version)
     index = {
-        "tag": tag, "upstream": version, "plan_commit": plan_sha,
+        "tag": tag, "upstream": upstream, "revision": revision, "plan_commit": plan_sha,
         "plan_url": f"{PROJECT_URL}/blob/{plan_sha}/{plan_path}",
         "advisories": plan["advisories"], "components": {},
     }
@@ -100,7 +102,7 @@ def state(tag, plan_sha, sums):
 def release_notes(index, stage_runs):
     lines = [
         "Forever CLR continued servicing of .NET 8 after end of support (post-EOL).",
-        f"This release tracks the community review of upstream .NET {index['upstream']}.",
+        f"This release tracks .NET {index['upstream']} and carries Forever CLR revision {index['revision']}.",
         "", f"[Reviewed release plan and advisory dispositions]({index['plan_url']}) · [Project status]({PROJECT_URL}#readme)",
         "", "Download the assets for your component and platform. `SHA256SUMS` covers the release files, "
         "and `train-index.json` identifies their source commits, package IDs, versions and feeds.",
@@ -119,10 +121,11 @@ def publish(version, tag, plan_sha, plan, artifacts, stage_runs):
         raise ValueError("The release requires all seven components")
     if any(type(run) is not int or run < 1 for run in stage_runs.values()):
         raise ValueError("Every component needs a successful package-stage run")
-    if (version != plan["upstream"] or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version)
+    upstream, _, revision = parse_train(version)
+    if (upstream != plan["upstream"] or revision != plan.get("revision", 0)
             or not re.fullmatch(r"[0-9a-f]{40}", plan_sha)):
         raise ValueError("Invalid reviewed plan identity")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]+", tag):
+    if tag != "forever-" + train_product_version(version):
         raise ValueError("Invalid reviewed release tag")
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)

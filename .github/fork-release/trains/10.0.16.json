@@ -1,5 +1,6 @@
 {
   "upstream": "10.0.16",
+  "revision": 0,
   "advisories": [
     {
       "id": "CVE-2026-118738",

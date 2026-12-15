@@ -16,7 +16,7 @@ import urllib.request
 from urllib.parse import quote
 
 from packages import sha as file_sha
-from train_products import train_product_version
+from train_products import parse_train, train_product_version
 
 OWNER = "marius-bughiu"
 CENTRAL = OWNER + "/dotnet"
@@ -58,7 +58,7 @@ def api(path, *, pages=False):
 
 
 def plan_at(version, supplied_sha=None):
-    train_tag(version)
+    upstream, _, revision = parse_train(version)
     path = f".github/fork-release/trains/{version}.json"
     prefix = f"repos/{CENTRAL}"
     ref = quote(BRANCHES["dotnet"], safe="")
@@ -69,8 +69,10 @@ def plan_at(version, supplied_sha=None):
             "Train approval is stale: the current reviewed plan commit differs")
     content = api(f"{prefix}/contents/{path}?ref={sha}")
     plan = json.loads(base64.b64decode(content["content"]))
-    require(plan.get("upstream") == version and set(plan.get("candidates", {})) == set(BRANCHES),
-            "Plan must match the requested release and include all seven candidates")
+    plan_revision = plan.get("revision", 0)
+    require(plan.get("upstream") == upstream and type(plan_revision) is int and plan_revision == revision
+            and set(plan.get("candidates", {})) == set(BRANCHES),
+            "Plan must match the requested upstream release and revision and include all seven candidates")
     require(isinstance(plan.get("advisories"), list), "Missing advisory records")
     return sha, plan
 
@@ -84,28 +86,37 @@ def upstream_releases():
 
 
 def cadence(version, metadata):
+    upstream, patch, revision = parse_train(version)
     rows = {r["release-version"]: r for r in metadata["10.0"]
             if re.fullmatch(r"10\.0\.[0-9]+", r["release-version"]) and r["release-date"] > BASELINE_DATE}
-    require(version in rows, f"{version} is not a published stable .NET 10 servicing release after .NET 8 EOL")
-    patch = int(version.rsplit(".", 1)[1])
+    require(upstream in rows, f"{upstream} is not a published stable .NET 10 servicing release after .NET 8 EOL")
     earlier = sorted((s for s in rows if int(s.rsplit(".", 1)[1]) < patch),
                      key=lambda s: int(s.rsplit(".", 1)[1]))
     previous_date = BASELINE_DATE + "T23:59:59Z"
-    start_date = BASELINE_DATE
+    start_date = rows[earlier[-1]]["release-date"] if earlier else BASELINE_DATE
     previous = None
-    if earlier:
-        published = {r["tag_name"]: r for r in api(f"repos/{CENTRAL}/releases?per_page=100", pages=True)
-                     if not r["draft"] and not r["prerelease"] and r.get("published_at")}
-        for upstream in earlier:
-            tag = train_tag(upstream)
-            require(tag in published, f"Previous .NET 10 servicing release {upstream} requires central {tag}")
-        previous = published[train_tag(earlier[-1])]
+    if earlier or revision:
+        public = {r["tag_name"]: r for r in api(f"repos/{CENTRAL}/releases?per_page=100", pages=True)
+                  if not r["draft"] and not r["prerelease"] and r.get("published_at")}
+        for prior in earlier:
+            tag = train_tag(prior)
+            require(tag in public, f"Previous .NET 10 servicing release {prior} requires central {tag}")
+        if revision:
+            newer = {train_tag(s) for s in rows if patch < int(s.rsplit(".", 1)[1]) <= 99}
+            require(newer.isdisjoint(public), f"A newer Forever CLR train supersedes {upstream}")
+            previous_tags = [train_tag(upstream)] + [train_tag(f"{upstream}-r{i}") for i in range(1, revision)]
+            for tag in previous_tags:
+                require(tag in public, f"Previous corrective release requires central {tag}")
+            previous = public[previous_tags[-1]]
+        else:
+            prior = earlier[-1]
+            previous_tags = [train_tag(f"{prior}-r{i}") for i in range(9, 0, -1)] + [train_tag(prior)]
+            previous = next(public[tag] for tag in previous_tags if tag in public)
         previous_date = previous["published_at"]
-        start_date = rows[earlier[-1]]["release-date"]
-    ids = {e["cve-id"] for channel in metadata.values() for release in channel
+    ids = {e["cve-id"] for releases in metadata.values() for release in releases
            if re.fullmatch(r"[0-9]+\.0\.[0-9]+", release["release-version"])
-           and start_date < release["release-date"] <= rows[version]["release-date"] for e in release["cve-list"]}
-    ids.update(e["cve-id"] for e in rows[version]["cve-list"])
+           and start_date < release["release-date"] <= rows[upstream]["release-date"] for e in release["cve-list"]}
+    ids.update(e["cve-id"] for e in rows[upstream]["cve-list"])
     return ids, previous_date, previous
 
 
