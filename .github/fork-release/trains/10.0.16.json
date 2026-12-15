@@ -293,7 +293,11 @@
   ],
   "candidates": {
     "dotnet": null,
-    "runtime": null,
+    "runtime": {
+      "build": 49662915910,
+      "preview": 49669342613,
+      "inventory_sha256": "588db905084608e8c5d8ef5f37ba175d8fb2491edc7369b1899ab180f8294e99"
+    },
     "aspnetcore": {
       "build": 49660329825,
       "preview": 49661399856,
