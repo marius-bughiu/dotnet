@@ -575,29 +575,32 @@ internal sealed class Http3Connection : IHttp3StreamLifetimeHandler, IRequestPro
         // Request stream IDs are tracked.
         UpdateHighestOpenedRequestStreamId(streamId);
 
-        var persistentStateFeature = streamContext.Features.Get<IPersistentStateFeature>();
-        Debug.Assert(persistentStateFeature != null, $"Required {nameof(IPersistentStateFeature)} not on stream context.");
-
-        Http3Stream stream;
-
-        // Check whether there is an existing HTTP/3 stream on the transport stream.
-        // A stream will only be cached if the transport stream itself is reused.
-        if (!persistentStateFeature.State.TryGetValue(StreamPersistentStateKey, out var s))
-        {
-            stream = new Http3Stream<TContext>(application, CreateHttpStreamContext(streamContext));
-            persistentStateFeature.State.Add(StreamPersistentStateKey, stream);
-        }
-        else
-        {
-            stream = (Http3Stream<TContext>)s!;
-            stream.InitializeWithExistingContext(streamContext.Transport);
-        }
-
+        var stream = GetOrCreateRequestStream(streamContext, application);
         _streamLifetimeHandler.OnStreamCreated(stream);
         KestrelEventSource.Log.RequestQueuedStart(stream, AspNetCore.Http.HttpProtocol.Http3);
         _context.ServiceContext.Metrics.RequestQueuedStart(MetricsContext, KestrelMetrics.Http3);
 
         ThreadPool.UnsafeQueueUserWorkItem(stream, preferLocal: false);
+    }
+
+    internal Http3Stream<TContext> GetOrCreateRequestStream<TContext>(ConnectionContext streamContext, IHttpApplication<TContext> application) where TContext : notnull
+    {
+        var persistentStateFeature = streamContext.Features.Get<IPersistentStateFeature>();
+        Debug.Assert(persistentStateFeature != null, $"Required {nameof(IPersistentStateFeature)} not on stream context.");
+
+        // Check whether there is an existing HTTP/3 stream on the transport stream.
+        // A stream will only be cached if the transport stream itself is reused.
+        if (persistentStateFeature.State.TryGetValue(StreamPersistentStateKey, out var cached) &&
+            cached is Http3Stream<TContext> { HasPendingRead: false } cachedStream)
+        {
+            cachedStream.InitializeWithExistingContext(streamContext.Transport);
+            return cachedStream;
+        }
+
+        // An outstanding application read still owns the previous stream and its body pipe.
+        var stream = new Http3Stream<TContext>(application, CreateHttpStreamContext(streamContext));
+        persistentStateFeature.State[StreamPersistentStateKey] = stream;
+        return stream;
     }
 
     private async Task CreateAndAddWebTransportStream(Http3PendingStream stream, long streamId, WebTransportStreamType type)
@@ -877,12 +880,51 @@ internal sealed class Http3Connection : IHttp3StreamLifetimeHandler, IRequestPro
         Abort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestHeadersTimeout));
     }
 
+    /// <summary>
+    /// Called from the global heartbeat loop
+    /// only when the aggregate connection read rate falls below the limit.
+    /// Reset only individually slow streams, not the connection.
+    /// Dispatch aborts off the heartbeat thread.
+    /// </summary>
     public void HandleReadDataRateTimeout()
     {
-        Debug.Assert(Limits.MinRequestBodyDataRate != null);
+        var limiter = TimeoutControl.RequestBodyDataRateLimiter;
+        Debug.Assert(limiter is not null);
+        var streamIds = limiter.CollectTimedOutStreamIds();
 
-        Log.RequestBodyMinimumDataRateNotSatisfied(ConnectionId, null, Limits.MinRequestBodyDataRate.BytesPerSecond);
-        Abort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestBodyTimeout));
+        if (streamIds.Count > 0)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(static state =>
+            {
+                try
+                {
+                    state.Connection.ProcessReadDataRateTimeouts(state.StreamIds);
+                }
+                catch (Exception ex)
+                {
+                    state.Connection.Log.RequestProcessingError(state.Connection.ConnectionId, ex);
+                    state.Connection.Abort(new ConnectionAbortedException(CoreStrings.Http3ConnectionFaulted, ex));
+                }
+            }, (Connection: this, StreamIds: streamIds), preferLocal: false);
+        }
+    }
+
+    internal void ProcessReadDataRateTimeouts(IReadOnlyList<long> streamIds)
+    {
+        // Keep lookup and abort under the lifetime lock so the stream cannot be removed and pooled between them.
+        lock (_streams)
+        {
+            foreach (var streamId in streamIds)
+            {
+                if (_streams.TryGetValue(streamId, out var stream))
+                {
+                    Debug.Assert(stream.IsRequestStream);
+                    Debug.Assert(Limits.MinRequestBodyDataRate is not null);
+                    Log.RequestBodyMinimumDataRateNotSatisfied(ConnectionId, stream.TraceIdentifier, Limits.MinRequestBodyDataRate.BytesPerSecond);
+                    stream.Abort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestBodyTimeout), Http3ErrorCode.RequestCancelled);
+                }
+            }
+        }
     }
 
     public void OnInputOrOutputCompleted()

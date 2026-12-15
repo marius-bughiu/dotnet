@@ -35,6 +35,7 @@
     <ClCompile Include="StandardOutputRedirectionTest.cpp" />
     <ClCompile Include="BindingInformationTest.cpp" />
     <ClCompile Include="utility_tests.cpp" />
+    <ClCompile Include="websocket_close_tests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AspNetCore\AspNetCore.vcxproj">

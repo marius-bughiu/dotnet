@@ -447,9 +447,20 @@ HRESULT SymbolReader::LoadSymbolsForWindowsPDB(___in IMetaDataImport* pMD, ___in
         pCallback = (IUnknown*) new PERvaMemoryReader(TO_TADDR(peAddress));
     }
 
+    // The binder chooses the PDB name from the module's debug directory. Give it only the
+    // module name and the debugger's configured search locations.
+    constexpr ULONG32 searchPolicy = AllowRegistryAccess | AllowSymbolServerAccess;
+    static_assert((searchPolicy & (AllowReferencePathAccess | AllowOriginalPathAccess)) == 0,
+        "Implicit paths from the debuggee require validation of the actual PDB file.");
+
     // TODO: this should be better integrated with windbg's symbol lookup
-    Status = g_pSymBinder->GetReaderFromCallback(pMD, pModuleName, symbolPath, 
-        AllowRegistryAccess | AllowSymbolServerAccess | AllowOriginalPathAccess | AllowReferencePathAccess, pCallback, &m_pSymReader);
+    Status = g_pSymBinder->GetReaderFromCallback(
+        pMD,
+        GetFileName(pModuleName),
+        symbolPath,
+        searchPolicy,
+        pCallback,
+        &m_pSymReader);
 
     if (FAILED(Status) && m_pSymReader != NULL)
     {

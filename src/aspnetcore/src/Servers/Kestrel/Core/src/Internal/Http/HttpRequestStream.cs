@@ -113,9 +113,11 @@ internal sealed class HttpRequestStream : Stream
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     private async ValueTask<int> ReadAsyncInternal(Memory<byte> destination, CancellationToken cancellationToken)
     {
+        using var operation = _pipeReader.AcquireRead(cancellationToken);
         while (true)
         {
-            var result = await _pipeReader.ReadAsync(cancellationToken);
+            _pipeReader.ValidateState(cancellationToken);
+            var result = await operation.Body.ReadAsync(cancellationToken);
 
             if (result.IsCanceled)
             {
@@ -146,7 +148,9 @@ internal sealed class HttpRequestStream : Stream
             }
             finally
             {
-                _pipeReader.AdvanceTo(consumed);
+                // Once bytes are copied, cancellation must not prevent advancing their buffer.
+                _pipeReader.ValidateState(CancellationToken.None);
+                operation.Body.AdvanceTo(consumed);
             }
         }
     }

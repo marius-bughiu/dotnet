@@ -42,6 +42,7 @@ namespace SOS.Hosting
         private readonly string _dbiModulePath;
         private readonly string _dacModulePath;
         private ISymbolService _symbolService;
+        private readonly ServiceEvent _shutdown = new();
 
         public LibraryProviderWrapper(string runtimeModulePath, string dbiModulePath, string dacModulePath)
            : this(GetRunningOS(), GetBuildId(runtimeModulePath), dbiModulePath, dacModulePath)
@@ -94,6 +95,7 @@ namespace SOS.Hosting
         protected override void Destroy()
         {
             Trace.TraceInformation("LibraryProviderWrapper.Destroy");
+            _shutdown.Fire();
         }
 
         private int ProvideLibrary(
@@ -491,7 +493,7 @@ namespace SOS.Hosting
 
         #region IHost
 
-        IServiceEvent IHost.OnShutdownEvent => throw new NotImplementedException();
+        IServiceEvent IHost.OnShutdownEvent => _shutdown;
 
         IServiceEvent<ITarget> IHost.OnTargetCreate => throw new NotImplementedException();
 

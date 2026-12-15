@@ -22,7 +22,7 @@ internal sealed class HttpConnection : ITimeoutHandler
 
     private readonly BaseHttpConnectionContext _context;
     private readonly TimeProvider _timeProvider;
-    private readonly TimeoutControl _timeoutControl;
+    private TimeoutControl _timeoutControl = default!;
 
     private readonly object _protocolSelectionLock = new object();
     private ProtocolSelectionState _protocolSelectionState = ProtocolSelectionState.Initializing;
@@ -35,11 +35,6 @@ internal sealed class HttpConnection : ITimeoutHandler
     {
         _context = context;
         _timeProvider = _context.ServiceContext.TimeProvider;
-
-        _timeoutControl = new TimeoutControl(this, _timeProvider);
-
-        // Tests override the timeout control sometimes
-        _context.TimeoutControl ??= _timeoutControl;
     }
 
     private KestrelTrace Log => _context.ServiceContext.Log;
@@ -48,12 +43,21 @@ internal sealed class HttpConnection : ITimeoutHandler
     {
         try
         {
-            // Ensure TimeoutControl._lastTimestamp is initialized before anything that could set timeouts runs.
-            _timeoutControl.Initialize();
+            var startTimestamp = _timeProvider.GetTimestamp();
+            var selectedProtocol = SelectProtocol();
+            IRequestBodyDataRateLimiter? requestBodyDataRateLimiter = selectedProtocol switch
+            {
+                HttpProtocols.Http2 or HttpProtocols.Http3 => new StreamRequestBodyDataRateLimiter(),
+                _ => null
+            };
+
+            _timeoutControl = new TimeoutControl(this, _timeProvider, requestBodyDataRateLimiter);
+            _context.TimeoutControl ??= _timeoutControl;
+            _timeoutControl.Initialize(startTimestamp);
 
             IRequestProcessor? requestProcessor = null;
 
-            switch (SelectProtocol())
+            switch (selectedProtocol)
             {
                 case HttpProtocols.Http1:
                     // _http1Connection must be initialized before adding the connection to the connection manager

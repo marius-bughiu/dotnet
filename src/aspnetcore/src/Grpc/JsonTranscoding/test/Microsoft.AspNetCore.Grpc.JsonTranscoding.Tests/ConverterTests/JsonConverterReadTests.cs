@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Example.Hello;
 using Google.Protobuf;
 using Google.Protobuf.Reflection;
@@ -12,6 +14,7 @@ using Microsoft.AspNetCore.Grpc.JsonTranscoding.Internal.Json;
 using Microsoft.AspNetCore.Grpc.JsonTranscoding.Tests.Infrastructure;
 using Transcoding;
 using Xunit.Abstractions;
+using ProtobufAny = Google.Protobuf.WellKnownTypes.Any;
 
 namespace Microsoft.AspNetCore.Grpc.JsonTranscoding.Tests.ConverterTests;
 
@@ -22,6 +25,134 @@ public class JsonConverterReadTests
     public JsonConverterReadTests(ITestOutputHelper output)
     {
         _output = output;
+    }
+
+    [Theory]
+    [InlineData("""{"value":42,"@type":"type.googleapis.com/google.protobuf.Int32Value"}""")]
+    [InlineData("""{"@type":"type.googleapis.com/google.protobuf.Int32Value","value":42}""")]
+    public void Any_DeserializesWrapperFromTheOriginalInput(string json)
+    {
+        var source = Encoding.UTF8.GetBytes(json);
+        var registry = new DescriptorRegistry();
+        registry.RegisterFileDescriptor(AnyReflection.Descriptor);
+        var options = CreateSerializerOptions(null, TypeRegistry.FromFiles(Int32Value.Descriptor.File), registry);
+        options.Converters.Insert(0, new SourceCheckingInt32Converter(source));
+
+        var result = JsonSerializer.Deserialize<Any>(source, options);
+
+        Assert.Equal(42, result!.Unpack<Int32Value>().Value);
+    }
+
+    [Fact]
+    public void Any_RoundTripsGreetingWithAnEmbeddedRequest()
+    {
+        var greeting = new HelloReply
+        {
+            Message = "Hello!",
+            AnyMessage = ProtobufAny.Pack(new HelloRequest { Name = "Avery" }),
+        };
+        var registry = new DescriptorRegistry();
+        registry.RegisterFileDescriptor(AnyReflection.Descriptor);
+        var options = CreateSerializerOptions(null, TypeRegistry.FromFiles(HelloReply.Descriptor.File), registry);
+
+        var json = JsonSerializer.SerializeToUtf8Bytes(ProtobufAny.Pack(greeting), options);
+        var readOptions = new JsonSerializerOptions(options);
+        var strings = new SourceCheckingStringConverter(json);
+        readOptions.Converters.Insert(0, strings);
+        var outer = JsonSerializer.Deserialize<ProtobufAny>(json, readOptions);
+        var reply = outer!.Unpack<HelloReply>();
+
+        Assert.Equal("Hello!", reply.Message);
+        Assert.Equal("Avery", reply.AnyMessage.Unpack<HelloRequest>().Name);
+        Assert.Contains("Hello!", strings.ObservedValues);
+        Assert.Contains("Avery", strings.ObservedValues);
+    }
+
+    [Fact]
+    public void Any_ReadsOneCompleteMessageFromANonFinalBlock()
+    {
+        var registry = new DescriptorRegistry();
+        registry.RegisterFileDescriptor(AnyReflection.Descriptor);
+        var options = CreateSerializerOptions(null, TypeRegistry.FromFiles(HelloRequest.Descriptor.File), registry);
+        var converter = (JsonConverter<ProtobufAny>)options.GetConverter(typeof(ProtobufAny));
+
+        // The message is complete in the first block; the enclosing array ends in the next block.
+        var firstBlock = """[{"sub":{"subfield":"Hello"},"name":"Ada","@type":"type.googleapis.com/transcoding.HelloRequest"}"""u8;
+        var reader = new Utf8JsonReader(firstBlock, isFinalBlock: false, state: default);
+        Assert.True(reader.Read());
+        Assert.Equal(JsonTokenType.StartArray, reader.TokenType);
+        Assert.True(reader.Read());
+        Assert.Equal(JsonTokenType.StartObject, reader.TokenType);
+        Assert.False(reader.IsFinalBlock);
+
+        var message = converter.Read(ref reader, typeof(ProtobufAny), options)!.Unpack<HelloRequest>();
+
+        Assert.Equal("Ada", message.Name);
+        Assert.Equal("Hello", message.Sub.Subfield);
+        Assert.Equal(JsonTokenType.EndObject, reader.TokenType);
+        Assert.False(reader.Read());
+        var lastBlock = new Utf8JsonReader("]"u8, isFinalBlock: true, state: reader.CurrentState);
+        Assert.True(lastBlock.Read());
+        Assert.Equal(JsonTokenType.EndArray, lastBlock.TokenType);
+        Assert.False(lastBlock.Read());
+    }
+
+    [Fact]
+    public async Task Any_ReadsApplicationFieldsAcrossShortStreamReads()
+    {
+        var registry = new DescriptorRegistry();
+        registry.RegisterFileDescriptor(AnyReflection.Descriptor);
+        var options = CreateSerializerOptions(null, TypeRegistry.FromFiles(HelloRequest.Descriptor.File), registry);
+        options.DefaultBufferSize = 8;
+        var source = Encoding.UTF8.GetBytes("""{"name":"Ada","@type":"type.googleapis.com/transcoding.HelloRequest"}""");
+        using var stream = new MemoryStream(source);
+
+        var result = await JsonSerializer.DeserializeAsync<Any>(stream, options);
+
+        Assert.Equal("Ada", result!.Unpack<HelloRequest>().Name);
+    }
+
+    private sealed class SourceCheckingStringConverter(byte[] source) : JsonConverter<string>
+    {
+        public List<string> ObservedValues { get; } = new();
+
+        public override string Read(ref Utf8JsonReader reader, System.Type typeToConvert, JsonSerializerOptions options)
+        {
+            var value = reader.GetString()!;
+            if (value.Length > 0)
+            {
+                Assert.True(source.AsSpan().Overlaps(reader.ValueSpan));
+                ObservedValues.Add(value);
+            }
+
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class SourceCheckingInt32Converter(byte[] source) : JsonConverter<Int32Value>
+    {
+        public override Int32Value Read(ref Utf8JsonReader reader, System.Type typeToConvert, JsonSerializerOptions options)
+        {
+            // A reserialized or copied subtree would give the converter a different backing buffer.
+            Assert.True(source.AsSpan().Overlaps(reader.ValueSpan));
+            return new Int32Value { Value = reader.GetInt32() };
+        }
+
+        public override void Write(Utf8JsonWriter writer, Int32Value value, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void Any_ReadsWellKnownValueBeforeTypeMetadata()
+    {
+        var json = """{"value":42,"@type":"type.googleapis.com/google.protobuf.Int32Value"}""";
+
+        var any = AssertReadJson<Any>(json);
+
+        Assert.Equal(42, any.Unpack<Int32Value>().Value);
     }
 
     [Fact]

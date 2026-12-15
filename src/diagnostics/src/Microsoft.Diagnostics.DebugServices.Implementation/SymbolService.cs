@@ -35,12 +35,15 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
         public const string SymwebSymbolServer = "https://symweb/";
 
         private readonly IHost _host;
+        internal StagedSymbolFiles StagedFiles { get; }
         private string _defaultSymbolCache;
-        private SymbolStore.SymbolStores.SymbolStore _symbolStore;
+        private volatile SymbolStore.SymbolStores.SymbolStore _symbolStore;
+        internal SymbolStore.SymbolStores.SymbolStore CurrentStore => _symbolStore;
 
         public SymbolService(IHost host)
         {
             _host = host;
+            StagedFiles = new StagedSymbolFiles(host.OnShutdownEvent);
             OnChangeEvent = new ServiceEvent();
             // dbgeng's console can not handle the async logging (Tracer output on another thread than the main one).
             Tracer.Enable = host.HostType != HostType.DbgEng;
@@ -339,9 +342,22 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             SymbolStore.SymbolStores.SymbolStore store = _symbolStore;
             symbolDirectoryPath = Path.GetFullPath(symbolDirectoryPath);
 
-            if (!IsDuplicateSymbolStore<DirectorySymbolStore>(store, (directorySymbolStore) => IsPathEqual(symbolDirectoryPath, directorySymbolStore.Directory)))
+            if (!IsDuplicateSymbolStore<DirectorySymbolStore>(store, (directorySymbolStore) =>
+                directorySymbolStore is not AutomaticDirectorySymbolStore && IsPathEqual(symbolDirectoryPath, directorySymbolStore.Directory)))
             {
                 SetSymbolStore(new DirectorySymbolStore(Tracer.Instance, store, symbolDirectoryPath));
+            }
+        }
+
+        /// <summary>
+        /// Register the directory of a dump for automatic local symbol lookup.
+        /// </summary>
+        public void AddAutomaticDirectoryPath(string directory)
+        {
+            if (PathUtilities.IsSafeAbsoluteLocalPath(directory) &&
+                !IsDuplicateSymbolStore<AutomaticDirectorySymbolStore>(_symbolStore, store => IsPathEqual(directory, store.Directory)))
+            {
+                SetSymbolStore(new AutomaticDirectorySymbolStore(Tracer.Instance, _symbolStore, directory, PathUtilities.IsSafeAbsoluteLocalPath));
             }
         }
 
@@ -406,9 +422,17 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
         {
             string downloadFilePath = null;
 
-            if (IsSymbolStoreEnabled)
+            // Capture the same chain for lookup, retrieval and staging if settings change during a request.
+            SymbolStore.SymbolStores.SymbolStore store = CurrentStore;
+            if (store != null)
             {
-                using SymbolStoreFile file = GetSymbolStoreFile(key);
+                string staged = StagedFiles.GetExisting(store, key);
+                if (staged != null)
+                {
+                    return staged;
+                }
+
+                using SymbolStoreFile file = GetSymbolStoreFile(store, key);
                 if (file != null)
                 {
                     try
@@ -419,17 +443,12 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                         file.Stream.Position = 0;
 
                         // If the downloaded doesn't already exists on disk in the cache, then write it to a temporary location.
-                        if (!File.Exists(downloadFilePath))
+                        if (!PathUtilities.IsSafeAbsoluteLocalPath(downloadFilePath) || !File.Exists(downloadFilePath))
                         {
-                            downloadFilePath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + "-" + Path.GetFileName(key.FullPathName));
-                            using (Stream destinationStream = File.OpenWrite(downloadFilePath))
-                            {
-                                file.Stream.CopyTo(destinationStream);
-                            }
-                            Trace.WriteLine($"Downloaded symbol file {key.FullPathName}");
+                            downloadFilePath = StagedFiles.GetOrCreate(store, key, file.Stream);
                         }
                     }
-                    catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException)
+                    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                     {
                         Trace.TraceError("{0}: {1}", file.FileName, ex.Message);
                         downloadFilePath = null;
@@ -451,14 +470,14 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             try
             {
                 Stream peStream = null;
-                if (imagePath != null && File.Exists(imagePath))
+                if (PathUtilities.IsSafeAbsoluteLocalPath(imagePath) && File.Exists(imagePath))
                 {
                     peStream = Utilities.TryOpenFile(imagePath);
                 }
-                else if (IsSymbolStoreEnabled)
+                else if (IsSymbolStoreEnabled && !string.IsNullOrEmpty(imagePath))
                 {
-                    SymbolStoreKey key = PEFileKeyGenerator.GetKey(imagePath, imageTimestamp, imageSize);
-                    peStream = GetSymbolStoreFile(key)?.Stream;
+                    SymbolStoreKey key = PEFileKeyGenerator.GetKey(GetFilePathForLookup(imagePath), imageTimestamp, imageSize);
+                    peStream = GetSymbolStoreFile(_symbolStore, key)?.Stream;
                 }
                 if (peStream != null)
                 {
@@ -630,8 +649,12 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                 {
                     return null;
                 }
-                fileName = module.FileName;
-                fileKey = PEFileKeyGenerator.GetKey(Path.GetFileName(fileName), module.IndexTimeStamp.Value, module.IndexFileSize.Value);
+                fileName = GetFilePathForLookup(module.FileName);
+                if (string.IsNullOrEmpty(fileName))
+                {
+                    return null;
+                }
+                fileKey = PEFileKeyGenerator.GetKey(PathUtilities.GetFileName(fileName), module.IndexTimeStamp.Value, module.IndexFileSize.Value);
                 if (fileKey is null)
                 {
                     Trace.TraceWarning($"DownLoadPE: no key generated for module {fileName} ");
@@ -643,9 +666,14 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                 IEnumerable<PdbFileInfo> pdbInfos = module.GetPdbFileInfos();
                 foreach (PdbFileInfo pdbInfo in pdbInfos)
                 {
+                    string pdbPath = GetFilePathForLookup(pdbInfo.Path);
+                    if (string.IsNullOrEmpty(pdbPath))
+                    {
+                        continue;
+                    }
                     if (pdbInfo.IsPortable)
                     {
-                        fileKey = PortablePDBFileKeyGenerator.GetKey(pdbInfo.Path, pdbInfo.Guid);
+                        fileKey = PortablePDBFileKeyGenerator.GetKey(pdbPath, pdbInfo.Guid);
                         if (fileKey is not null)
                         {
                             break;
@@ -653,7 +681,7 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                     }
                     else
                     {
-                        tempFileKey ??= PDBFileKeyGenerator.GetKey(pdbInfo.Path, pdbInfo.Guid, pdbInfo.Revision);
+                        tempFileKey ??= PDBFileKeyGenerator.GetKey(pdbPath, pdbInfo.Guid, pdbInfo.Revision);
                     }
                 }
 
@@ -674,7 +702,7 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             }
 
             // Check if the file is local and the key matches the module
-            if (File.Exists(fileName))
+            if (PathUtilities.IsSafeAbsoluteLocalPath(fileName) && File.Exists(fileName))
             {
                 using Stream stream = Utilities.TryOpenFile(fileName);
                 if (stream is not null)
@@ -747,8 +775,13 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                 return null;
             }
 
-            string symbolFileName = (flags & KeyTypeFlags.SymbolKey) != 0 ? module.GetSymbolFileName() : null;
-            SymbolStoreKey fileKey = ELFFileKeyGenerator.GetKeys(flags, module.FileName, module.BuildId.ToArray(), symbolFile: false, symbolFileName).SingleOrDefault();
+            string moduleFileName = GetFilePathForLookup(module.FileName);
+            if (string.IsNullOrEmpty(moduleFileName))
+            {
+                return null;
+            }
+            string symbolFileName = (flags & KeyTypeFlags.SymbolKey) != 0 ? GetFilePathForLookup(module.GetSymbolFileName()) : null;
+            SymbolStoreKey fileKey = ELFFileKeyGenerator.GetKeys(flags, moduleFileName, module.BuildId.ToArray(), symbolFile: false, symbolFileName).SingleOrDefault();
             if (fileKey is null)
             {
                 Trace.TraceWarning($"DownloadELF: no index generated for module {module.FileName} ");
@@ -757,7 +790,7 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
 
             // Check if the file is local and the key matches the module
             string fileName = fileKey.FullPathName;
-            if (File.Exists(fileName))
+            if (PathUtilities.IsSafeAbsoluteLocalPath(fileName) && File.Exists(fileName))
             {
                 using ELFFile elfFile = Utilities.OpenELFFile(fileName);
                 if (elfFile is not null)
@@ -804,7 +837,13 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                 return null;
             }
 
-            SymbolStoreKey fileKey = MachOFileKeyGenerator.GetKeys(flags, module.FileName, module.BuildId.ToArray(), symbolFile: false, module.GetSymbolFileName()).SingleOrDefault();
+            string moduleFileName = GetFilePathForLookup(module.FileName);
+            if (string.IsNullOrEmpty(moduleFileName))
+            {
+                return null;
+            }
+            string symbolFileName = GetFilePathForLookup(module.GetSymbolFileName());
+            SymbolStoreKey fileKey = MachOFileKeyGenerator.GetKeys(flags, moduleFileName, module.BuildId.ToArray(), symbolFile: false, symbolFileName).SingleOrDefault();
             if (fileKey is null)
             {
                 Trace.TraceWarning($"DownloadMachO: no index generated for module {module.FileName} ");
@@ -813,7 +852,7 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
 
             // Check if the file is local and the key matches the module
             string fileName = fileKey.FullPathName;
-            if (File.Exists(fileName))
+            if (PathUtilities.IsSafeAbsoluteLocalPath(fileName) && File.Exists(fileName))
             {
                 using MachOFile machOFile = Utilities.OpenMachOFile(fileName);
                 if (machOFile is not null)
@@ -840,6 +879,11 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             }
 
             return null;
+        }
+
+        private static string GetFilePathForLookup(string filePath)
+        {
+            return PathUtilities.IsSafeAbsoluteLocalPath(filePath) ? filePath : PathUtilities.GetFileName(filePath);
         }
 
         private static void ReadPortableDebugTableEntries(PEReader peReader, out DebugDirectoryEntry codeViewEntry, out DebugDirectoryEntry embeddedPdbEntry)
@@ -873,21 +917,17 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             try
             {
                 CodeViewDebugDirectoryData data = peReader.ReadCodeViewDebugDirectoryData(codeViewEntry);
-                string pdbPath = data.Path;
+                string pdbPath = PathUtilities.GetFileName(data.Path);
+                if (string.IsNullOrEmpty(pdbPath))
+                {
+                    return null;
+                }
                 Stream pdbStream = null;
 
-                if (assemblyPath != null)
+                string localPdbPath = GetLocalPdbPath(assemblyPath, pdbPath);
+                if (localPdbPath is not null)
                 {
-                    try
-                    {
-                        pdbPath = Path.Combine(Path.GetDirectoryName(assemblyPath), GetFileName(pdbPath));
-                    }
-                    catch
-                    {
-                        // invalid characters in CodeView path
-                        return null;
-                    }
-                    pdbStream = Utilities.TryOpenFile(pdbPath);
+                    pdbStream = Utilities.TryOpenFile(localPdbPath);
                 }
 
                 if (pdbStream == null)
@@ -896,7 +936,7 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
                     {
                         Debug.Assert(codeViewEntry.MinorVersion == ImageDebugDirectory.PortablePDBMinorVersion);
                         SymbolStoreKey key = PortablePDBFileKeyGenerator.GetKey(pdbPath, data.Guid);
-                        pdbStream = GetSymbolStoreFile(key)?.Stream;
+                        pdbStream = GetSymbolStoreFile(_symbolStore, key)?.Stream;
                     }
                     if (pdbStream == null)
                     {
@@ -928,6 +968,35 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
             }
 
             return result;
+        }
+
+        internal static string GetLocalPdbPath(string assemblyPath, string pdbPath)
+        {
+            if (!PathUtilities.IsSafeAbsoluteLocalPath(assemblyPath))
+            {
+                return null;
+            }
+
+            string fileName = PathUtilities.GetFileName(pdbPath);
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return null;
+            }
+
+            try
+            {
+                string assemblyDirectory = Path.GetDirectoryName(assemblyPath);
+                if (string.IsNullOrEmpty(assemblyDirectory))
+                {
+                    return null;
+                }
+                string localPdbPath = Path.Combine(assemblyDirectory, fileName);
+                return PathUtilities.IsSafeAbsoluteLocalPath(localPdbPath) ? localPdbPath : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         private static SymbolFile TryOpenReaderFromEmbeddedPdb(PEReader peReader, DebugDirectoryEntry embeddedPdbEntry)
@@ -982,14 +1051,14 @@ namespace Microsoft.Diagnostics.DebugServices.Implementation
         /// <summary>
         /// Attempts to download/retrieve from cache the key.
         /// </summary>
+        /// <param name="store">symbol store chain for the request</param>
         /// <param name="key">index of the file to retrieve</param>
         /// <returns>stream or null</returns>
-        private SymbolStoreFile GetSymbolStoreFile(SymbolStoreKey key)
+        private static SymbolStoreFile GetSymbolStoreFile(SymbolStore.SymbolStores.SymbolStore store, SymbolStoreKey key)
         {
-            Debug.Assert(IsSymbolStoreEnabled);
             try
             {
-                return _symbolStore.GetFile(key, CancellationToken.None).GetAwaiter().GetResult();
+                return store?.GetFile(key, CancellationToken.None).GetAwaiter().GetResult();
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or BadImageFormatException or IOException)
             {

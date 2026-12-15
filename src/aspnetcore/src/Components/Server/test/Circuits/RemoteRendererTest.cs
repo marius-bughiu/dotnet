@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -28,6 +29,225 @@ public class RemoteRendererTest
     private const int MaxInteractiveServerRootComponentCount = 3;
 
     private readonly IDataProtectionProvider _ephemeralDataProtectionProvider = new EphemeralDataProtectionProvider();
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RetiredBatchReturnsBufferAfterBothSendsComplete(bool disposeRenderer, bool completeReconnectFirst)
+    {
+        var originalSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reconnectSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sendTokens = new List<CancellationToken>();
+        var returnObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rented = new byte[16];
+        var pool = new Mock<ArrayPool<byte>>(MockBehavior.Strict);
+        pool.Setup(p => p.Rent(rented.Length)).Returns(rented);
+        pool.Setup(p => p.Return(rented, false))
+            .Callback(() => returnObserved.TrySetResult(originalSend.Task.IsCompleted && reconnectSend.Task.IsCompleted));
+
+        var data = new ArrayBuilder<byte>(rented.Length, pool.Object);
+        data.Append((byte)1);
+        var completion = new TaskCompletionSource();
+        var batch = new RemoteRenderer.UnacknowledgedRenderBatch(2, data, completion, Microsoft.Extensions.Internal.ValueStopwatch.StartNew());
+        var circuit = new CircuitClientProxy(CreateClient(originalSend), "original");
+        var renderer = GetRemoteRenderer(CreateServiceProvider(), circuit);
+        renderer._unacknowledgedRenderBatches.Enqueue(batch);
+        var originalWrite = renderer.ProcessBufferedRenderBatches();
+        circuit.SetDisconnected();
+        circuit.Transfer(CreateClient(reconnectSend), "reconnected");
+        var reconnectWrite = renderer.ProcessBufferedRenderBatches();
+
+        Assert.Equal(2, sendTokens.Count);
+        Assert.All(sendTokens, token => Assert.False(token.IsCancellationRequested));
+        if (disposeRenderer)
+        {
+            await renderer.Dispatcher.InvokeAsync(renderer.Dispose);
+            Assert.True(completion.Task.IsCanceled);
+        }
+        else
+        {
+            await renderer.OnRenderCompletedAsync(batch.BatchId, null);
+            Assert.True(completion.Task.IsCompletedSuccessfully);
+        }
+
+        Assert.All(sendTokens, token => Assert.True(token.IsCancellationRequested));
+        Assert.False(returnObserved.Task.IsCompleted);
+        await batch.SendAsync(renderer);
+        Assert.Equal(2, sendTokens.Count);
+
+        (completeReconnectFirst ? reconnectSend : originalSend).SetResult();
+        await (completeReconnectFirst ? reconnectWrite : originalWrite).WaitAsync(Timeout);
+        Assert.False(returnObserved.Task.IsCompleted);
+
+        (completeReconnectFirst ? originalSend : reconnectSend).SetResult();
+        await Task.WhenAll(originalWrite, reconnectWrite).WaitAsync(Timeout);
+        Assert.True(await returnObserved.Task.WaitAsync(Timeout));
+        await batch.RetireAsync(renderer);
+        pool.Verify(p => p.Return(rented, false), Times.Once);
+
+        IClientProxy CreateClient(TaskCompletionSource pendingSend)
+        {
+            var client = new Mock<IClientProxy>(MockBehavior.Strict);
+            client.Setup(c => c.SendCoreAsync("JS.RenderBatch", It.IsAny<object[]>(), It.IsAny<CancellationToken>()))
+                .Returns<string, object[], CancellationToken>((_, _, token) =>
+                {
+                    sendTokens.Add(token);
+                    return pendingSend.Task;
+                });
+            return client.Object;
+        }
+    }
+
+    [Fact]
+    public async Task SendTracksPendingWorkBeforeCallingTheClient()
+    {
+        var data = new ArrayBuilder<byte>(16);
+        data.Append((byte)1);
+        var batch = new RemoteRenderer.UnacknowledgedRenderBatch(2, data, new TaskCompletionSource(),
+            Microsoft.Extensions.Internal.ValueStopwatch.StartNew());
+        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observed = Task.CompletedTask;
+        var client = new Mock<IClientProxy>(MockBehavior.Strict);
+        client.Setup(c => c.SendCoreAsync("JS.RenderBatch", It.IsAny<object[]>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                observed = batch.PendingSends;
+                return complete.Task;
+            });
+        var renderer = GetRemoteRenderer(CreateServiceProvider(), new CircuitClientProxy(client.Object, "client"));
+
+        var send = batch.SendAsync(renderer);
+        try
+        {
+            Assert.Same(send, observed);
+            Assert.False(observed.IsCompleted);
+        }
+        finally
+        {
+            complete.SetResult();
+            await send.WaitAsync(Timeout);
+            await batch.RetireAsync(renderer);
+        }
+
+        Assert.True(observed.IsCompletedSuccessfully);
+    }
+
+    public enum QueueCompletionOrder
+    {
+        AcknowledgeThenDispose,
+        DisposeThenAcknowledge,
+        ConcurrentAcknowledgements,
+        ConcurrentAcknowledgementAndDisposal,
+    }
+
+    [Theory]
+    [InlineData(QueueCompletionOrder.AcknowledgeThenDispose)]
+    [InlineData(QueueCompletionOrder.DisposeThenAcknowledge)]
+    [InlineData(QueueCompletionOrder.ConcurrentAcknowledgements)]
+    [InlineData(QueueCompletionOrder.ConcurrentAcknowledgementAndDisposal)]
+    public async Task QueuedBatchesReleaseTheirOwnBuffersWhenCancellationReportsAnError(QueueCompletionOrder order)
+    {
+        var pool = new Mock<ArrayPool<byte>>(MockBehavior.Strict);
+        var firstBuffer = new byte[16];
+        var secondBuffer = new byte[16];
+        var firstReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        pool.SetupSequence(p => p.Rent(16)).Returns(firstBuffer).Returns(secondBuffer);
+        pool.Setup(p => p.Return(It.Is<byte[]>(buffer => ReferenceEquals(buffer, firstBuffer)), false)).Callback(() => firstReturned.TrySetResult());
+        pool.Setup(p => p.Return(It.Is<byte[]>(buffer => ReferenceEquals(buffer, secondBuffer)), false)).Callback(() => secondReturned.TrySetResult());
+
+        var writes = new Dictionary<long, (ArraySegment<byte> Data, CancellationToken Token, TaskCompletionSource Pending)>();
+        var client = new Mock<IClientProxy>(MockBehavior.Strict);
+        client.Setup(c => c.SendCoreAsync("JS.RenderBatch", It.IsAny<object[]>(), It.IsAny<CancellationToken>()))
+            .Returns<string, object[], CancellationToken>((_, arguments, token) =>
+            {
+                var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                writes.Add((long)arguments[0], ((ArraySegment<byte>)arguments[1], token, pending));
+                return pending.Task;
+            });
+
+        var renderer = GetRemoteRenderer(CreateServiceProvider(), new CircuitClientProxy(client.Object, "client"));
+        var first = EnqueueBatch(2, 1);
+        var second = EnqueueBatch(3, 2);
+        var sending = renderer.ProcessBufferedRenderBatches();
+        Assert.Equal(2, writes.Count);
+        Assert.Same(firstBuffer, writes[first.BatchId].Data.Array);
+        Assert.Same(secondBuffer, writes[second.BatchId].Data.Array);
+        Assert.Equal(new byte[] { 1 }, writes[first.BatchId].Data.ToArray());
+        Assert.Equal(new byte[] { 2 }, writes[second.BatchId].Data.ToArray());
+
+        var callbackError = new InvalidOperationException("Cancellation callback failed.");
+        using var registration = writes[first.BatchId].Token.Register(() => throw callbackError);
+        var errors = new List<Exception>();
+        renderer.UnhandledException += (_, error) => errors.Add(error);
+        Task AcknowledgeFirst() => renderer.OnRenderCompletedAsync(first.BatchId, null);
+        Task DisposeRenderer() => renderer.Dispatcher.InvokeAsync(renderer.Dispose);
+        if (order == QueueCompletionOrder.AcknowledgeThenDispose)
+        {
+            await AcknowledgeFirst();
+            await DisposeRenderer();
+            Assert.True(first.CompletionSource.Task.IsCompletedSuccessfully);
+        }
+        else if (order == QueueCompletionOrder.DisposeThenAcknowledge)
+        {
+            await DisposeRenderer();
+            await AcknowledgeFirst();
+            Assert.True(first.CompletionSource.Task.IsCanceled);
+        }
+        else
+        {
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task AfterStartAsync(Func<Task> action)
+            {
+                await start.Task.ConfigureAwait(false);
+                await action();
+            }
+
+            var acknowledge = AfterStartAsync(AcknowledgeFirst);
+            var competing = order == QueueCompletionOrder.ConcurrentAcknowledgements
+                ? AfterStartAsync(() => renderer.OnRenderCompletedAsync(second.BatchId, null))
+                : AfterStartAsync(DisposeRenderer);
+            start.SetResult();
+            await Task.WhenAll(acknowledge, competing).WaitAsync(Timeout);
+        }
+
+        if (order == QueueCompletionOrder.ConcurrentAcknowledgements)
+        {
+            Assert.True(first.CompletionSource.Task.IsCompletedSuccessfully);
+            Assert.True(second.CompletionSource.Task.IsCompletedSuccessfully);
+        }
+        else
+        {
+            Assert.True(first.CompletionSource.Task.IsCompletedSuccessfully || first.CompletionSource.Task.IsCanceled);
+            Assert.True(second.CompletionSource.Task.IsCanceled);
+        }
+        Assert.Empty(renderer._unacknowledgedRenderBatches);
+        var reported = Assert.IsType<AggregateException>(Assert.Single(errors));
+        Assert.Same(callbackError, Assert.Single(reported.InnerExceptions));
+        Assert.False(firstReturned.Task.IsCompleted);
+        Assert.False(secondReturned.Task.IsCompleted);
+
+        writes[first.BatchId].Pending.SetCanceled(writes[first.BatchId].Token);
+        await firstReturned.Task.WaitAsync(Timeout);
+        Assert.False(secondReturned.Task.IsCompleted);
+        writes[second.BatchId].Pending.SetResult();
+        await sending.WaitAsync(Timeout);
+        await secondReturned.Task.WaitAsync(Timeout);
+        pool.Verify(p => p.Return(It.Is<byte[]>(buffer => ReferenceEquals(buffer, firstBuffer)), false), Times.Once);
+        pool.Verify(p => p.Return(It.Is<byte[]>(buffer => ReferenceEquals(buffer, secondBuffer)), false), Times.Once);
+
+        RemoteRenderer.UnacknowledgedRenderBatch EnqueueBatch(long id, byte value)
+        {
+            var data = new ArrayBuilder<byte>(16, pool.Object);
+            data.Append(value);
+            var batch = new RemoteRenderer.UnacknowledgedRenderBatch(id, data, new TaskCompletionSource(),
+                Microsoft.Extensions.Internal.ValueStopwatch.StartNew());
+            renderer._unacknowledgedRenderBatches.Enqueue(batch);
+            return batch;
+        }
+    }
 
     [Fact]
     public void WritesAreBufferedWhenTheClientIsOffline()

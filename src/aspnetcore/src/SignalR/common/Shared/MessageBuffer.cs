@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -180,11 +181,16 @@ internal sealed class MessageBuffer : IDisposable
         {
             if (typeof(HubInvocationMessage).IsAssignableFrom(hubMessageType))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Advance the complete message on this transport before assigning its replay sequence.
+                // Cancellation can end the flush wait, but a later write cannot overtake these bytes.
+                _writer.Write(messageBytes.Span);
                 _totalMessageCount++;
                 _bufferedByteCount += messageBytes.Length;
                 _buffer.AddMessage(messageBytes, _totalMessageCount, _pool);
 
-                writeTask = _writer.WriteAsync(messageBytes, cancellationToken);
+                writeTask = _writer.FlushAsync(cancellationToken);
             }
             else
             {

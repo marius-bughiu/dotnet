@@ -184,77 +184,76 @@ namespace System.IO.Compression
 
             zip64Block._size = extraField.Size;
 
-            using (MemoryStream ms = new MemoryStream(extraField.Data))
-            using (BinaryReader reader = new BinaryReader(ms))
+            using var reader = new BinaryReader(new MemoryStream(extraField.Data));
+            zip64Block.ReadFields(reader, extraField.Size, readUncompressedSize, readCompressedSize, readLocalHeaderOffset, readStartDiskNumber);
+            return true;
+        }
+
+        private void ReadFields(BinaryReader reader, ushort size, bool readUncompressedSize, bool readCompressedSize, bool readLocalHeaderOffset, bool readStartDiskNumber)
+        {
+            // The spec section 4.5.3:
+            //      The order of the fields in the zip64 extended
+            //      information record is fixed, but the fields MUST
+            //      only appear if the corresponding Local or Central
+            //      directory record field is set to 0xFFFF or 0xFFFFFFFF.
+            // However tools commonly write the fields anyway; the prevailing convention
+            // is to respect the size, but only actually use the values if their 32 bit
+            // values were all 0xFF.
+
+            if (size < sizeof(long))
+                return;
+
+            // Advancing the stream (by reading from it) is possible only when:
+            // 1. There is an explicit ask to do that (valid files, corresponding boolean flag(s) set to true).
+            // 2. When the size indicates that all the information is available ("slightly invalid files").
+            bool readAllFields = size >= sizeof(long) + sizeof(long) + sizeof(long) + sizeof(int);
+
+            if (readUncompressedSize)
             {
-                // The spec section 4.5.3:
-                //      The order of the fields in the zip64 extended
-                //      information record is fixed, but the fields MUST
-                //      only appear if the corresponding Local or Central
-                //      directory record field is set to 0xFFFF or 0xFFFFFFFF.
-                // However tools commonly write the fields anyway; the prevailing convention
-                // is to respect the size, but only actually use the values if their 32 bit
-                // values were all 0xFF.
+                _uncompressedSize = reader.ReadInt64();
+                if (_uncompressedSize < 0) throw new InvalidDataException(SR.FieldTooBigUncompressedSize);
+            }
+            else if (readAllFields)
+            {
+                _ = reader.ReadInt64();
+            }
 
-                if (extraField.Size < sizeof(long))
-                    return true;
+            if (reader.BaseStream.Position > size - sizeof(long))
+                return;
 
-                // Advancing the stream (by reading from it) is possible only when:
-                // 1. There is an explicit ask to do that (valid files, corresponding boolean flag(s) set to true).
-                // 2. When the size indicates that all the information is available ("slightly invalid files").
-                bool readAllFields = extraField.Size >= sizeof(long) + sizeof(long) + sizeof(long) + sizeof(int);
+            if (readCompressedSize)
+            {
+                _compressedSize = reader.ReadInt64();
+                if (_compressedSize < 0) throw new InvalidDataException(SR.FieldTooBigCompressedSize);
+            }
+            else if (readAllFields)
+            {
+                _ = reader.ReadInt64();
+            }
 
-                if (readUncompressedSize)
-                {
-                    zip64Block._uncompressedSize = reader.ReadInt64();
-                }
-                else if (readAllFields)
-                {
-                    _ = reader.ReadInt64();
-                }
+            if (reader.BaseStream.Position > size - sizeof(long))
+                return;
 
-                if (ms.Position > extraField.Size - sizeof(long))
-                    return true;
+            if (readLocalHeaderOffset)
+            {
+                _localHeaderOffset = reader.ReadInt64();
+                if (_localHeaderOffset < 0) throw new InvalidDataException(SR.FieldTooBigLocalHeaderOffset);
+            }
+            else if (readAllFields)
+            {
+                _ = reader.ReadInt64();
+            }
 
-                if (readCompressedSize)
-                {
-                    zip64Block._compressedSize = reader.ReadInt64();
-                }
-                else if (readAllFields)
-                {
-                    _ = reader.ReadInt64();
-                }
+            if (reader.BaseStream.Position > size - sizeof(int))
+                return;
 
-                if (ms.Position > extraField.Size - sizeof(long))
-                    return true;
-
-                if (readLocalHeaderOffset)
-                {
-                    zip64Block._localHeaderOffset = reader.ReadInt64();
-                }
-                else if (readAllFields)
-                {
-                    _ = reader.ReadInt64();
-                }
-
-                if (ms.Position > extraField.Size - sizeof(int))
-                    return true;
-
-                if (readStartDiskNumber)
-                {
-                    zip64Block._startDiskNumber = reader.ReadUInt32();
-                }
-                else if (readAllFields)
-                {
-                    _ = reader.ReadInt32();
-                }
-
-                // original values are unsigned, so implies value is too big to fit in signed integer
-                if (zip64Block._uncompressedSize < 0) throw new InvalidDataException(SR.FieldTooBigUncompressedSize);
-                if (zip64Block._compressedSize < 0) throw new InvalidDataException(SR.FieldTooBigCompressedSize);
-                if (zip64Block._localHeaderOffset < 0) throw new InvalidDataException(SR.FieldTooBigLocalHeaderOffset);
-
-                return true;
+            if (readStartDiskNumber)
+            {
+                _startDiskNumber = reader.ReadUInt32();
+            }
+            else if (readAllFields)
+            {
+                _ = reader.ReadInt32();
             }
         }
 

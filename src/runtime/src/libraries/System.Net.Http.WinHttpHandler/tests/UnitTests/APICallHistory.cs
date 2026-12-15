@@ -64,6 +64,10 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
 
         public static uint? WinHttpOptionRedirectPolicy { get; set; }
 
+        public static uint? AutoLogonPolicy { get; set; }
+
+        public static List<string> ClearedRequestHeaders { get; } = new List<string>();
+
         public static int? WinHttpOptionSendTimeout { get; set; }
 
         public static uint? WinHttpOptionReceiveTimeout { get; set; }
@@ -93,6 +97,8 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
             WinHttpOptionSecurityFlags = null;
             WinHttpOptionMaxHttpAutomaticRedirects = null;
             WinHttpOptionRedirectPolicy = null;
+            AutoLogonPolicy = null;
+            ClearedRequestHeaders.Clear();
             WinHttpOptionSendTimeout = null;
             WinHttpOptionReceiveTimeout = null;
             WinHttpOptionTcpKeepAlive = null;

@@ -41,6 +41,50 @@ class TrainProducts(unittest.TestCase):
                         f'<Project{namespace}><PropertyGroup>{values}</PropertyGroup></Project>')
                     self.assertEqual(sdk_baseline(self.source, component), '8.0.134')
 
+    def test_vmr_archive_checks_both_frameworks_against_distro_rid(self):
+        versions = {
+            'installer': '<VersionMajor>8</VersionMajor><VersionMinor>0</VersionMinor>'
+                         '<VersionSDKMinor>1</VersionSDKMinor><VersionFeature>34</VersionFeature>',
+            'runtime': f'<ProductVersion>{self.runtime}</ProductVersion>',
+            'aspnetcore': '<AspNetCoreMajorVersion>8</AspNetCoreMajorVersion>'
+                          '<AspNetCoreMinorVersion>0</AspNetCoreMinorVersion>'
+                          '<AspNetCorePatchVersion>1160</AspNetCorePatchVersion>',
+        }
+        for component, values in versions.items():
+            props = self.source / 'src' / component / 'eng' / 'Versions.props'
+            props.parent.mkdir(parents=True, exist_ok=True)
+            props.write_text(f'<Project><PropertyGroup>{values}</PropertyGroup></Project>')
+
+        archive = self.files / f'dotnet-sdk-{self.sdk}-centos.9-x64.tar.gz'
+        version_file = 'a' * 40 + '\n'
+        for aspnet_rid in ('centos.9-x64', 'linux-x64'):
+            entries = {
+                f'sdk/{self.sdk}/.version': version_file + self.sdk,
+                f'sdk/{self.sdk}/.toolsetversion': version_file + self.sdk,
+                f'sdk/{self.sdk}/dotnet.dll': 'sdk payload',
+            }
+            for framework, rid, assembly in (
+                ('Microsoft.NETCore.App', 'centos.9-x64', 'System.Private.CoreLib.dll'),
+                ('Microsoft.AspNetCore.App', aspnet_rid, 'Microsoft.AspNetCore.dll'),
+            ):
+                prefix = f'shared/{framework}/{self.runtime}/'
+                entries[prefix + '.version'] = version_file + self.runtime
+                entries[prefix + assembly] = 'framework payload'
+                entries[prefix + framework + '.deps.json'] = json.dumps({
+                    'libraries': {f'{framework}.Runtime.{rid}/{self.runtime}': {}},
+                })
+            with tarfile.open(archive, 'w:gz') as package:
+                for name, value in entries.items():
+                    content = value.encode()
+                    entry = tarfile.TarInfo(name)
+                    entry.size = len(content)
+                    package.addfile(entry, io.BytesIO(content))
+            if aspnet_rid == 'centos.9-x64':
+                verify_products('dotnet', [archive], self.source, self.runtime)
+            else:
+                with self.assertRaisesRegex(ValueError, 'does not describe'):
+                    verify_products('dotnet', [archive], self.source, self.runtime)
+
     def test_patch_bounds(self):
         self.assertEqual(train_product_version('10.0.1'), '8.0.1010')
         self.assertEqual(train_product_version('10.0.99'), '8.0.1990')

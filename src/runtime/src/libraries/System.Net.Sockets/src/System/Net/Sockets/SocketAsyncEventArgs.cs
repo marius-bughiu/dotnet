@@ -462,6 +462,12 @@ namespace System.Net.Sockets
             }
         }
 
+        internal void CompleteSendPacketsOperation()
+        {
+            FinishOperationSendPackets();
+            Complete();
+        }
+
         // Dispose call to implement IDisposable.
         public void Dispose()
         {

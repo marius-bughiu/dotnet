@@ -44,6 +44,41 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
     private TaskCompletionSource<FlushResult>? _currentFlushTcs;
     private bool _bufferedWritePending;
 
+    // FlushAsync can represent several successive inner flushes. A checkpoint belongs
+    // only to the batch containing the bytes just advanced, even if later writes queue.
+    private FlushCheckpoint? _pendingCheckpoints;
+
+    internal sealed class FlushCheckpoint
+    {
+        internal FlushCheckpoint? Next;
+        internal volatile bool Flushed;
+    }
+
+    internal void TrackFlush(FlushCheckpoint checkpoint)
+    {
+        Debug.Assert(Monitor.IsEntered(_sync));
+        checkpoint.Next = _pendingCheckpoints;
+        _pendingCheckpoints = checkpoint;
+    }
+
+    private FlushCheckpoint? TakeCheckpoints()
+    {
+        var checkpoints = _pendingCheckpoints;
+        _pendingCheckpoints = null;
+        return checkpoints;
+    }
+
+    private static void CompleteCheckpoints(FlushCheckpoint? checkpoint, FlushResult result)
+    {
+        while (checkpoint != null)
+        {
+            var next = checkpoint.Next;
+            checkpoint.Next = null;
+            checkpoint.Flushed = !result.IsCanceled;
+            checkpoint = next;
+        }
+    }
+
     // We're trusting the Http2FrameWriter and Http1OutputProducer to not call into the PipeWriter after calling Abort() or Complete().
     // If an Abort() is called while a flush is in progress, we clean up after the next flush completes, and don't flush again.
     private bool _aborted;
@@ -61,6 +96,7 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
     {
         Debug.Assert(_currentFlushTcs == null, "There should not be a pending flush.");
 
+        _pendingCheckpoints = null;
         _aborted = false;
         _completeException = null;
     }
@@ -118,16 +154,19 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
             CopyAndReturnSegmentsUnsynchronized();
         }
 
+        var checkpoints = TakeCheckpoints();
         var flushTask = _innerPipeWriter.FlushAsync(cancellationToken);
 
         if (flushTask.IsCompletedSuccessfully)
         {
+            var completed = flushTask.GetAwaiter().GetResult();
+            CompleteCheckpoints(checkpoints, completed);
             if (_currentFlushTcs != null)
             {
-                CompleteFlushUnsynchronized(flushTask.GetAwaiter().GetResult(), null);
+                CompleteFlushUnsynchronized(completed, null);
             }
 
-            return flushTask;
+            return new ValueTask<FlushResult>(completed);
         }
 
         // Use a TCS instead of something custom so it can be awaited by multiple awaiters.
@@ -136,11 +175,11 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
 
         // FlushAsyncAwaited clears the TCS prior to completing. Make sure to construct the ValueTask
         // from the TCS before calling FlushAsyncAwaited in case FlushAsyncAwaited completes inline.
-        _ = FlushAsyncAwaited(flushTask, cancellationToken);
+        _ = FlushAsyncAwaited(flushTask, cancellationToken, checkpoints);
         return result;
     }
 
-    private async Task FlushAsyncAwaited(ValueTask<FlushResult> flushTask, CancellationToken cancellationToken)
+    private async Task FlushAsyncAwaited(ValueTask<FlushResult> flushTask, CancellationToken cancellationToken, FlushCheckpoint? checkpoints)
     {
         try
         {
@@ -149,6 +188,7 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
             while (true)
             {
                 var flushResult = await flushTask;
+                CompleteCheckpoints(checkpoints, flushResult);
 
                 lock (_sync)
                 {
@@ -170,6 +210,7 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
 
                     CopyAndReturnSegmentsUnsynchronized();
 
+                    checkpoints = TakeCheckpoints();
                     flushTask = _innerPipeWriter.FlushAsync(cancellationToken);
                 }
             }
@@ -211,6 +252,7 @@ internal sealed class ConcurrentPipeWriter : PipeWriter
 
     public void Abort()
     {
+        _pendingCheckpoints = null;
         _aborted = true;
 
         // If we're flushing, the cleanup will happen after the flush.

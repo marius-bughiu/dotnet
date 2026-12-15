@@ -305,6 +305,25 @@ public class WebSocketsTests : VerifiableLoggedTest
     }
 
     [Fact]
+    public async Task SendLoopCompletesItsPipeReaderOnLocalCancellation()
+    {
+        var pair = DuplexPipe.CreateConnectionPair(PipeOptions.Default, PipeOptions.Default);
+        var connection = CreateHttpConnectionContext(pair);
+        using var feature = new TestWebSocketConnectionFeature();
+        var transport = new WebSocketsServerTransport(new WebSocketOptions(), connection.Application, connection, LoggerFactory);
+
+        connection.Application.Input.CancelPendingRead();
+        var processing = transport.ProcessSocketAsync(await feature.AcceptAsync());
+
+        var flush = await connection.Transport.Output.FlushAsync();
+        await feature.Client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await processing.DefaultTimeout();
+        connection.Transport.Output.Complete();
+
+        Assert.True(flush.IsCompleted);
+    }
+
+    [Fact]
     public async Task ServerGracefullyClosesWhenClientSendsCloseFrameThenApplicationEnds()
     {
         using (StartVerifiableLog())

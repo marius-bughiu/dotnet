@@ -640,6 +640,60 @@ public class CollectionModelBinderIntegrationTest
     }
 
     [Fact]
+    public async Task CollectionModelBinder_KeepsAddressValidationWithItsExplicitIndex()
+    {
+        var (person, state) = await BindAddressesAsync(new[] { "home", "work" }, "Maple");
+
+        Assert.Collection(person.Addresses,
+            address => Assert.Equal("Elm", address.Street),
+            address => Assert.Equal("Maple", address.Street));
+        Assert.Equal(2, state.Count);
+        Assert.Equal(ModelValidationState.Valid, state["Addresses[home].Street"].ValidationState);
+        Assert.Empty(state["Addresses[home].Street"].Errors);
+        var invalid = state["Addresses[work].Street"];
+        Assert.Equal(ModelValidationState.Invalid, invalid.ValidationState);
+        Assert.Equal(ValidationAttributeUtil.GetStringLengthErrorMessage(null, 3, "Street"),
+            Assert.Single(invalid.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task CollectionModelBinder_ValidatesBothAddressesAfterNormalizingTheirIndexes()
+    {
+        var (person, state) = await BindAddressesAsync(new[] { "home", "home", "HOME", "work" }, "Oak");
+
+        Assert.Collection(person.Addresses,
+            address => Assert.Equal("Elm", address.Street),
+            address => Assert.Equal("Oak", address.Street));
+        Assert.Equal(2, state.Count);
+        var home = state["Addresses[home].Street"];
+        var work = state["Addresses[work].Street"];
+        Assert.Equal("Elm", home.AttemptedValue);
+        Assert.Equal("Oak", work.AttemptedValue);
+        Assert.Equal(ModelValidationState.Valid, home.ValidationState);
+        Assert.Equal(ModelValidationState.Valid, work.ValidationState);
+        Assert.True(state.IsValid);
+    }
+
+    private static async Task<(Person5 Person, ModelStateDictionary State)> BindAddressesAsync(string[] indexes, string workStreet)
+    {
+        var parameter = new ParameterDescriptor { Name = "parameter", ParameterType = typeof(Person5) };
+        var testContext = ModelBindingTestHelper.GetTestContext(request =>
+        {
+            request.ContentType = "application/x-www-form-urlencoded";
+            request.Form = new FormCollection(new Dictionary<string, StringValues>
+            {
+                ["Addresses.index"] = indexes,
+                ["Addresses[home].Street"] = "Elm",
+                ["Addresses[work].Street"] = workStreet,
+            });
+        });
+
+        var result = await ModelBindingTestHelper.GetParameterBinder().BindModelAsync(parameter, testContext);
+
+        return (Assert.IsType<Person5>(result.Model), testContext.ModelState);
+    }
+
+    [Fact]
     public async Task CollectionModelBinder_UsesCustomIndexes_AddsErrorsWithCorrectKeys()
     {
         // Arrange

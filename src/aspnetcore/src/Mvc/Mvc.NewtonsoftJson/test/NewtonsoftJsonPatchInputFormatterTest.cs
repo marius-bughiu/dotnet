@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.JsonPatch;
+using Microsoft.AspNetCore.JsonPatch.Operations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -19,6 +20,55 @@ public class NewtonsoftJsonPatchInputFormatterTest
 {
     private static readonly ObjectPoolProvider _objectPoolProvider = new DefaultObjectPoolProvider();
     private static readonly JsonSerializerSettings _serializerSettings = new JsonSerializerSettings();
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReadAsync_StopsThePatchConvertersBufferedReader(bool typed, bool applicationError)
+    {
+        Exception error = applicationError ? new InvalidOperationException("Application converter failed.") : new FormatException();
+        var converter = new TestOperationConverter(error);
+        var settings = new JsonSerializerSettings();
+        settings.Converters.Add(converter);
+        var formatter = new NewtonsoftJsonPatchInputFormatter(
+            GetLogger(), settings, ArrayPool<char>.Shared, _objectPoolProvider, new MvcOptions(), new MvcNewtonsoftJsonOptions());
+        var content = """[{"op":"add","path":"/Name","value":"Alex"},{"op":"remove","path":"/Name"}]""";
+        var http = CreateHttpContext(Encoding.UTF8.GetBytes(content));
+        var context = CreateInputFormatterContext(typed ? typeof(JsonPatchDocument<Customer>) : typeof(JsonPatchDocument), http);
+        context.ModelState.MaxAllowedErrors = 1;
+        context.ModelState.AddModelError("earlier", "Existing validation error");
+
+        if (applicationError)
+        {
+            var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => formatter.ReadAsync(context));
+            Assert.Same(error, actual);
+        }
+        else
+        {
+            Assert.True((await formatter.ReadAsync(context)).HasError);
+        }
+
+        Assert.True(converter.Buffered);
+        Assert.Equal(1, converter.Calls);
+    }
+
+    private sealed class TestOperationConverter(Exception error) : JsonConverter<Operation>
+    {
+        public int Calls { get; private set; }
+        public bool Buffered { get; private set; }
+
+        public override Operation ReadJson(JsonReader reader, Type objectType, Operation existingValue, bool hasExistingValue, JsonSerializer serializer)
+        {
+            Buffered = reader is Newtonsoft.Json.Linq.JTokenReader;
+            Calls++;
+            throw error;
+        }
+
+        public override void WriteJson(JsonWriter writer, Operation value, JsonSerializer serializer)
+            => throw new NotSupportedException();
+    }
 
     [Fact]
     public async Task Constructor_BuffersRequestBody_ByDefault()

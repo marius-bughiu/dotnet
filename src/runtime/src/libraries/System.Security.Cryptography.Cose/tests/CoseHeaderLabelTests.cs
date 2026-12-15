@@ -7,6 +7,48 @@ namespace System.Security.Cryptography.Cose.Tests
 {
     public class CoseHeaderLabelTests
     {
+        private delegate int SeededHash(ReadOnlySpan<byte> value, ulong seed);
+
+        [Theory]
+        [InlineData(int.MinValue)]
+        [InlineData(-1)]
+        [InlineData(0)]
+        [InlineData(int.MaxValue)]
+        public void IntegerLabel_RoundTripsThroughDictionary(int value)
+        {
+            var labels = new System.Collections.Generic.Dictionary<CoseHeaderLabel, int>
+            {
+                [new CoseHeaderLabel(value)] = value,
+            };
+            var equivalent = new CoseHeaderLabel(value);
+            Assert.Equal(value, labels[equivalent]);
+            Assert.Equal(ComputeExpectedHash(BitConverter.GetBytes(value)), equivalent.GetHashCode());
+        }
+
+#if NETFRAMEWORK
+        [Theory]
+        [InlineData("")]
+        [InlineData("kid")]
+        [InlineData("clé")]
+        public void DownlevelStringLabel_UsesTheSeededOrdinalHash(string value)
+        {
+            var label = new CoseHeaderLabel(value);
+            var sameLabel = new CoseHeaderLabel(new string(value.ToCharArray()));
+            var labels = new System.Collections.Generic.Dictionary<CoseHeaderLabel, string> { [label] = value };
+            Assert.Equal(value, labels[sameLabel]);
+            Assert.Equal(ComputeExpectedHash(System.Runtime.InteropServices.MemoryMarshal.AsBytes(value.AsSpan())), sameLabel.GetHashCode());
+        }
+#endif
+
+        private static int ComputeExpectedHash(ReadOnlySpan<byte> bytes)
+        {
+            Type marvin = Type.GetType("System.Marvin, System.Security.Cryptography.Cose", throwOnError: true)!;
+            ulong seed = (ulong)marvin.GetProperty("DefaultSeed")!.GetValue(null)!;
+            var hash = (SeededHash)marvin.GetMethod("ComputeHash32", new[] { typeof(ReadOnlySpan<byte>), typeof(ulong) })!
+                .CreateDelegate(typeof(SeededHash));
+            return hash(bytes, seed);
+        }
+
         [Fact]
         public void CoseHeaderLabel_StringCtor_ThrowIfNull()
         {

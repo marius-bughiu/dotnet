@@ -70,6 +70,8 @@ internal abstract partial class Http3Stream : HttpProtocol, IHttp3Stream, IHttpS
     private bool IsAbortedRead => (_completionState & StreamCompletionFlags.AbortedRead) == StreamCompletionFlags.AbortedRead;
     public bool IsCompleted => (_completionState & StreamCompletionFlags.Completed) == StreamCompletionFlags.Completed;
 
+    internal bool HasPendingRead => _messageBody?.HasPendingRead == true;
+
     public Pipe RequestBodyPipe { get; private set; } = default!;
     public long? InputRemaining { get; internal set; }
     public QPackDecoder QPackDecoder { get; private set; } = default!;
@@ -604,6 +606,17 @@ internal abstract partial class Http3Stream : HttpProtocol, IHttp3Stream, IHttpS
 
         _http3Output.Complete();
 
+        // A registered read can be preempted before HasStartedConsumingRequestBody
+        // is set, in which case HttpProtocol skipped MessageBody.StopAsync.
+        if (_messageBody?.HasPendingRead == true)
+        {
+            _messageBody.CompleteReader(RequestBodyPipe.Reader);
+        }
+        else
+        {
+            RequestBodyPipe.Reader.Complete();
+        }
+
         // Stream will be pooled after app completed.
         // Wait to signal app completed after any potential aborts on the stream.
         _appCompletedTaskSource.SetResult(null);
@@ -1008,7 +1021,8 @@ internal abstract partial class Http3Stream : HttpProtocol, IHttp3Stream, IHttpS
 
     protected override MessageBody CreateMessageBody()
     {
-        if (_messageBody != null)
+        Debug.Assert(!HasPendingRead);
+        if (_messageBody is not null)
         {
             _messageBody.Reset();
         }

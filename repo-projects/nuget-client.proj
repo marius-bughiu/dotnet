@@ -19,6 +19,9 @@
 
   <PropertyGroup>
     <BuildCommandArgs>$(StandardSourceBuildArgs)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:Version=$(ForeverNuGetPackageVersion) /p:PackageVersion=$(ForeverNuGetPackageVersion)</BuildCommandArgs>
+    <!-- Use the same binding version as the serviced standalone client packages. -->
+    <BuildCommandArgs>$(BuildCommandArgs) /p:BuildNumber=$(ForeverNuGetAssemblyBuildNumber)</BuildCommandArgs>
 
     <BuildCommand>$(ProjectDirectory)eng/source-build/build$(ShellExtension) $(BuildCommandArgs)</BuildCommand>
   </PropertyGroup>

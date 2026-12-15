@@ -131,7 +131,7 @@ namespace Microsoft.Diagnostics.Tools.Dump
                 // Automatically enable symbol server support, default cache and search for symbols in the dump directory
                 symbolService.AddSymbolServer(msdl: true, symweb: false, retryCount: 3);
                 symbolService.AddCachePath(symbolService.DefaultSymbolCache);
-                symbolService.AddDirectoryPath(Path.GetDirectoryName(dump_path.FullName));
+                symbolService.AddAutomaticDirectoryPath(Path.GetDirectoryName(dump_path.FullName));
 
                 // Run the commands from the dotnet-dump command line
                 if (command != null)

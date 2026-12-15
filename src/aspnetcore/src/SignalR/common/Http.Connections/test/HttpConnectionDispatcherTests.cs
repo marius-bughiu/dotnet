@@ -2368,6 +2368,55 @@ public partial class HttpConnectionDispatcherTests : VerifiableLoggedTest
     }
 
     [Fact]
+    public async Task StatefulReconnectCompletesPreviousPipeAndSendsOnReplacement()
+    {
+        using var log = StartVerifiableLog();
+        var manager = CreateConnectionManager(LoggerFactory);
+        var options = new HttpConnectionDispatcherOptions { AllowStatefulReconnects = true };
+        options.WebSockets.CloseTimeout = TimeSpan.FromMilliseconds(50);
+        var connection = manager.CreateConnection(options, negotiateVersion: 1, useStatefulReconnect: true);
+        connection.TransportType = HttpTransportType.WebSockets;
+        var dispatcher = CreateDispatcher(manager, LoggerFactory);
+        var services = new ServiceCollection();
+        var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ConnectionDelegate application = _ => stop.Task;
+        var original = MakeRequest("/foo", connection, services);
+        SetTransport(original, HttpTransportType.WebSockets);
+        var firstRequest = dispatcher.ExecuteAsync(original, options, application);
+        var replacementRequest = Task.CompletedTask;
+        var previousWriter = connection.Transport.Output;
+        try
+        {
+            var firstSocket = (TestWebSocketConnectionFeature)original.Features.Get<IHttpWebSocketFeature>();
+            await firstSocket.Accepted.DefaultTimeout();
+            var incoming = connection.Transport.Input;
+            var replacement = MakeRequest("/foo", connection, services);
+            SetTransport(replacement, HttpTransportType.WebSockets);
+            replacementRequest = dispatcher.ExecuteAsync(replacement, options, application);
+            await firstRequest.DefaultTimeout();
+            var secondSocket = (TestWebSocketConnectionFeature)replacement.Features.Get<IHttpWebSocketFeature>();
+            await secondSocket.Accepted.DefaultTimeout();
+
+            Assert.NotSame(previousWriter, connection.Transport.Output);
+            Assert.Same(incoming, connection.Transport.Input);
+            var oldFlush = await previousWriter.FlushAsync().AsTask().DefaultTimeout();
+            Assert.True(oldFlush.IsCompleted);
+
+            byte[] message = { 1, 2, 3 };
+            var newFlush = await connection.Transport.Output.WriteAsync(message);
+            Assert.False(newFlush.IsCompleted);
+            Assert.Equal(message, (await secondSocket.Client.GetNextMessageAsync().DefaultTimeout()).Buffer);
+        }
+        finally
+        {
+            await previousWriter.CompleteAsync();
+            stop.TrySetResult();
+            connection.Abort();
+            await Task.WhenAll(firstRequest, replacementRequest).DefaultTimeout();
+        }
+    }
+
+    [Fact]
     public async Task ReconnectStopsPreviousConnection()
     {
         using (StartVerifiableLog())

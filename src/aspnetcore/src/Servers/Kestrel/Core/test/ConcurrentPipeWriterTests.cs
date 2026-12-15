@@ -15,6 +15,78 @@ namespace Microsoft.AspNetCore.Server.Kestrel.Core.Tests;
 public class ConcurrentPipeWriterTests
 {
     [Fact]
+    public async Task FlushCheckpointCompletesBeforeLaterBufferedWrites()
+    {
+        var flushes = new[] {
+            new TaskCompletionSource<FlushResult>(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource<FlushResult>(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource<FlushResult>(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var sync = new object();
+        var inner = new MockPipeWriter(flushes);
+        var writer = new ConcurrentPipeWriter(inner, MemoryPool<byte>.Shared, sync);
+        var first = new ConcurrentPipeWriter.FlushCheckpoint();
+        var second = new ConcurrentPipeWriter.FlushCheckpoint();
+        var later = new ConcurrentPipeWriter.FlushCheckpoint();
+        ValueTask<FlushResult> shared;
+        lock (sync)
+        {
+            writer.Write(new byte[] { 1 });
+            shared = writer.FlushAsync();
+            writer.Write(new byte[] { 2 });
+            writer.TrackFlush(first);
+            writer.Write(new byte[] { 3 });
+            writer.TrackFlush(second);
+            inner.FlushTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            flushes[0].SetResult(default);
+        }
+
+        await inner.FlushTcs.Task.DefaultTimeout();
+        lock (sync)
+        {
+            Assert.False(first.Flushed);
+            Assert.False(second.Flushed);
+            writer.Write(new byte[] { 4 });
+            writer.TrackFlush(later);
+            inner.FlushTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            flushes[1].SetResult(default);
+        }
+
+        await inner.FlushTcs.Task.DefaultTimeout();
+        Assert.True(first.Flushed);
+        Assert.True(second.Flushed);
+        Assert.False(later.Flushed);
+        Assert.False(shared.IsCompleted);
+        flushes[2].SetResult(default);
+        await shared.DefaultTimeout();
+        Assert.True(later.Flushed);
+        writer.Complete();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SynchronousFlushCheckpointHonorsCancellation(bool canceled)
+    {
+        var flush = new TaskCompletionSource<FlushResult>();
+        flush.SetResult(new FlushResult(canceled, isCompleted: false));
+        var sync = new object();
+        var writer = new ConcurrentPipeWriter(new MockPipeWriter(new[] { flush }), MemoryPool<byte>.Shared, sync);
+        var checkpoint = new ConcurrentPipeWriter.FlushCheckpoint();
+        ValueTask<FlushResult> result;
+        lock (sync)
+        {
+            writer.Write(new byte[] { 1 });
+            writer.TrackFlush(checkpoint);
+            result = writer.FlushAsync();
+        }
+
+        Assert.Equal(canceled, (await result).IsCanceled);
+        Assert.Equal(!canceled, checkpoint.Flushed);
+        writer.Complete();
+    }
+
+    [Fact]
     public async Task PassthroughIfAllFlushesAreAwaited()
     {
         using (var memoryPool = new PinnedBlockMemoryPool())

@@ -446,7 +446,7 @@ internal sealed class Http2OutputProducer : IHttpOutputProducer, IHttpOutputAbor
                 return default;
             }
 
-            return _frameWriter.WriteRstStreamAsync(StreamId, error);
+            return _frameWriter.WriteRstStreamAsync(StreamId, error, Stream.ResetFlush);
         }
     }
 
@@ -633,7 +633,7 @@ internal sealed class Http2OutputProducer : IHttpOutputProducer, IHttpOutputAbor
             {
                 // If we have an error code to write, write it now that we're done with the response.
                 // Always send the reset even if the response body is completed. The request body may not have completed yet.
-                task = _frameWriter.WriteRstStreamAsync(StreamId, error);
+                task = _frameWriter.WriteRstStreamAsync(StreamId, error, Stream.ResetFlush);
             }
 
             shouldCompleteStream = _requestProcessingComplete;

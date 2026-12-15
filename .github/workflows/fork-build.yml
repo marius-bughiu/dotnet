@@ -1,5 +1,18 @@
 name: Build fork artifacts
 on:
+  pull_request:
+    branches: [release/8.0.1xx]
+    paths:
+      - eng/ForeverRelease.props
+      - .github/fork-release/build.sh
+      - .github/workflows/fork-build.yml
+      - src/runtime/**
+      - src/aspnetcore/**
+      - src/nuget-client/**
+      - src/diagnostics/**
+      - src/sdk/**
+      - src/installer/**
+      - repo-projects/**
   workflow_dispatch:
     inputs:
       operation:
@@ -17,9 +30,16 @@ jobs:
         env:
           BRANCH: release/8.0.1xx
           REPOSITORY: marius-bughiu/dotnet
+          PR_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE: ${{ github.base_ref }}
         run: |
           test "$GITHUB_REPOSITORY" = "$REPOSITORY"
-          test "$GITHUB_REF" = "refs/heads/$BRANCH"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$PR_REPOSITORY" = "$REPOSITORY"
+            test "$PR_BASE" = "$BRANCH"
+          else
+            test "$GITHUB_REF" = "refs/heads/$BRANCH"
+          fi
       - name: Check out component build scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +78,7 @@ jobs:
           FORK_VALIDATION_SDK_MAJOR: '8'
         run: python3 tooling/.github/fork-release/test_packages.py
   build:
-    if: inputs.operation == 'build'
+    if: inputs.operation == 'build' || github.event_name == 'pull_request'
     needs: verify
     runs-on: ${{ vars.NET8_VMR_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 360
@@ -77,6 +97,13 @@ jobs:
           stage=$(mktemp -d "$RUNNER_TEMP/fork-release.XXXXXXXX")
           echo "RELEASE_STAGE=$stage" >> "$GITHUB_ENV"
           echo "path=$stage" >> "$GITHUB_OUTPUT"
+      - name: Reclaim unused tooling on the ephemeral GitHub runner
+        if: runner.environment == 'github-hosted' && vars.NET8_VMR_RUNNER == ''
+        shell: bash
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo rm -rf /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h "$GITHUB_WORKSPACE"
       - name: Build and verify Linux x64 artifacts
         shell: bash
         run: bash .github/fork-release/run-container.sh
@@ -85,6 +112,22 @@ jobs:
         with:
           name: release-input-${{ github.run_attempt }}
           path: ${{ steps.stage.outputs.path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Prepare and verify the unpublished 8.0.1160 SDK preview
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          python3 .github/fork-release/packages.py "$RELEASE_STAGE" "$RUNNER_TEMP/prepared" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            --prefix Forever --train-version 10.0.16 --source-root .
+          sha256sum "$RUNNER_TEMP/prepared/inventory.json"
+      - name: Save prepared release for inspection
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prepared-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prepared
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

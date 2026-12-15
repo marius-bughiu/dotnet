@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http.Functional.Tests;
 using System.Net.Test.Common;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +32,49 @@ namespace System.Net.Http.WinHttpHandlerFunctional.Tests
         public WinHttpHandlerTest(ITestOutputHelper output)
         {
             _output = output;
+        }
+
+        [Fact]
+        public void AnonymousRedirect_ClearsHeadersOnAnUnsentNativeRequest()
+        {
+            Assembly product = typeof(WinHttpHandler).Assembly;
+            Type native = product.GetType("Interop+WinHttp", throwOnError: true)!;
+            using var session = (SafeHandle)native.GetMethod("WinHttpOpen")!.Invoke(null,
+                new object?[] { IntPtr.Zero, 1u /* no proxy */, null, null, 0 })!;
+            Assert.False(session.IsInvalid);
+            using var connection = (SafeHandle)native.GetMethod("WinHttpConnect")!.Invoke(null,
+                new object[] { session, "localhost", (ushort)80, 0u })!;
+            Assert.False(connection.IsInvalid);
+            using var request = (SafeHandle)native.GetMethod("WinHttpOpenRequest")!.Invoke(null,
+                new object?[] { connection, "GET", "/", null, null, null, 0u })!;
+            Assert.False(request.IsInvalid);
+
+            // ADD_IF_NEW fails when a header is present. No request is sent.
+            MethodInfo add = native.GetMethod("WinHttpAddRequestHeaders",
+                new[] { request.GetType(), typeof(string), typeof(uint), typeof(uint) })!;
+            bool AddIfAbsent(string name)
+            {
+                string header = name + ": marker";
+                return (bool)add.Invoke(null, new object[] { request, header, (uint)header.Length, 0x10000000u })!;
+            }
+
+            string[] names = { "Authorization", "Proxy-Authorization", "X-Test-Control" };
+            foreach (string name in names)
+            {
+                Assert.True(AddIfAbsent(name));
+                Assert.False(AddIfAbsent(name));
+            }
+
+            Type stateType = product.GetType("System.Net.Http.WinHttpRequestState", throwOnError: true)!;
+            using var state = (IDisposable)Activator.CreateInstance(stateType)!;
+            stateType.GetProperty("RequestHandle")!.SetValue(state, request);
+            Type callback = product.GetType("System.Net.Http.WinHttpRequestCallback", throwOnError: true)!;
+            callback.GetMethod("ResetAuthRequestHeaders", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, new object[] { state });
+
+            Assert.True(AddIfAbsent("Authorization"));
+            Assert.True(AddIfAbsent("Proxy-Authorization"));
+            Assert.False(AddIfAbsent("X-Test-Control"));
         }
 
         [OuterLoop]

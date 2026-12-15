@@ -9,6 +9,80 @@ namespace System.Formats.Cbor.Tests
 {
     public partial class CborReaderTests
     {
+        [Theory]
+        [InlineData(1, true)]
+        [InlineData(8_419, true)]
+        [InlineData(8_420, true)]
+        [InlineData(9_999, true)]
+        [InlineData(10_000, true)]
+        [InlineData(10_001, false)]
+        public static void MapKeyPool_ReusesCompletedMapStorageByKeyCount(int keyCount, bool shouldReuse)
+        {
+            var writer = new CborWriter();
+            writer.WriteStartMap(keyCount);
+            for (int i = 0; i < keyCount; i++)
+            {
+                writer.WriteInt32(i);
+                writer.WriteNull();
+            }
+            writer.WriteEndMap();
+
+            var reader = new CborReader(writer.Encode(), CborConformanceMode.Strict);
+            Assert.Equal(keyCount, reader.ReadStartMap());
+            for (int i = 0; i < keyCount; i++)
+            {
+                Assert.Equal(i, reader.ReadInt32());
+                reader.ReadNull();
+            }
+
+            // Observe the key set while each map is open. Its identity distinguishes reuse from replacement.
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var activeKeys = typeof(CborReader).GetField("_keyEncodingRanges", Hidden)!;
+            var first = Assert.IsType<System.Collections.Generic.HashSet<(int, int)>>(activeKeys.GetValue(reader));
+            Assert.Equal(keyCount, first.Count);
+            reader.ReadEndMap();
+            Assert.Equal(CborReaderState.Finished, reader.PeekState());
+
+            reader.Reset(new byte[] { 0xA1, 0x00, 0xF6 }); // { 0: null }
+            Assert.Equal(1, reader.ReadStartMap());
+            Assert.Equal(0, reader.ReadInt32());
+            reader.ReadNull();
+            var second = Assert.IsType<System.Collections.Generic.HashSet<(int, int)>>(activeKeys.GetValue(reader));
+            Assert.Equal(shouldReuse, ReferenceEquals(first, second));
+            reader.ReadEndMap();
+            Assert.Equal(CborReaderState.Finished, reader.PeekState());
+        }
+
+        [Fact]
+        public static void MapKeyPool_RollbackRestoresEncodedKeyComparer()
+        {
+            // Valid strict map {1: 1, 2: 2, 3: 3}; equal value encodings give independent probe offsets.
+            byte[] data = { 0xA3, 1, 1, 2, 2, 3, 3 };
+            var reader = new CborReader(data, CborConformanceMode.Strict);
+            Assert.Equal(3, reader.ReadStartMap());
+            Assert.Equal(1, reader.ReadInt32());
+            Assert.Equal(1, reader.ReadInt32());
+
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object checkpoint = typeof(CborReader).GetMethod("CreateCheckpoint", Hidden)!.Invoke(reader, null)!;
+            Assert.Equal(2, reader.ReadInt32());
+            Assert.Equal(2, reader.ReadInt32());
+            var ranges = (System.Collections.Generic.HashSet<(int, int)>)typeof(CborReader)
+                .GetField("_keyEncodingRanges", Hidden)!.GetValue(reader)!;
+            Assert.True(ranges.Contains((2, 1)));
+            Assert.True(ranges.Contains((4, 1)));
+
+            typeof(CborReader).GetMethod("RestoreCheckpoint", Hidden)!.Invoke(reader, new[] { checkpoint });
+            Assert.True(ranges.Contains((2, 1)));
+            Assert.False(ranges.Contains((4, 1)));
+            Assert.Equal(2, reader.ReadInt32());
+            Assert.Equal(2, reader.ReadInt32());
+            Assert.Equal(3, reader.ReadInt32());
+            Assert.Equal(3, reader.ReadInt32());
+            reader.ReadEndMap();
+            Assert.Equal(CborReaderState.Finished, reader.PeekState());
+        }
+
         // Data points taken from https://tools.ietf.org/html/rfc7049#appendix-A
         // Additional pairs generated using http://cbor.me/
 

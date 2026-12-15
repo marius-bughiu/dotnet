@@ -122,6 +122,108 @@ namespace System.Net.Sockets.Tests
 
         #region Buffers
 
+        [Fact]
+        public void NativePacketMemory_IsUnpinnedAfterCompletion()
+        {
+            using var packet = CreateElementForNativeBuffer(size: 4, offset: 0, count: 4);
+            var memory = (NativeMemoryManager)packet.MemoryManager;
+            byte[] expected = new byte[] { 1, 2, 3, 4 };
+            expected.AsSpan().CopyTo(memory.GetSpan());
+            Assert.False(memory.IsRetained);
+
+            SendPackets(new[] { packet.Element }, SocketError.Success, expected.Length, expected,
+                afterCompletion: () => Assert.False(memory.IsRetained));
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void NativePacketMemory_SetupFailureReleasesPinAndFile()
+        {
+            using var packet = CreateElementForNativeBuffer(size: 4, offset: 0, count: 4);
+            var memory = (NativeMemoryManager)packet.MemoryManager;
+            using var throwing = new ThrowOnPinMemoryManager();
+            using var server = SocketTestServer.SocketTestServerFactory(SocketImplementationType.Async, _serverAddress, out int port);
+            using var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+            socket.Connect(new IPEndPoint(_serverAddress, port));
+            using var args = new SocketAsyncEventArgs
+            {
+                SendPacketsElements = new[] { packet.Element, new SendPacketsElement(throwing.Memory), new SendPacketsElement(TestFileName) }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => socket.SendPacketsAsync(args));
+
+            Assert.False(memory.IsRetained);
+            using FileStream exclusive = File.Open(TestFileName, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void NativePacketMemory_CleanupLeavesBufferListOwnershipIntact()
+        {
+            using var memory = new NativeMemoryManager(4);
+            using var args = new SocketAsyncEventArgs { BufferList = new[] { new ArraySegment<byte>(new byte[4]) } };
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var listPins = (MemoryHandle[])typeof(SocketAsyncEventArgs).GetField("_multipleBufferMemoryHandles", Hidden)!.GetValue(args)!;
+            Assert.False(listPins[0].Equals(default(MemoryHandle)));
+
+            var stateField = typeof(SocketAsyncEventArgs).GetField("_sendPacketsState", Hidden)!;
+            object state = Activator.CreateInstance(stateField.FieldType, nonPublic: true)!;
+            stateField.SetValue(args, state);
+            stateField.FieldType.GetField("BufferHandles", Hidden)!.SetValue(state, new[] { memory.Pin() });
+            Assert.True(memory.IsRetained);
+
+            typeof(SocketAsyncEventArgs).GetMethod("FinishOperationSendPackets", Hidden)!.Invoke(args, null);
+
+            Assert.False(memory.IsRetained);
+            Assert.False(listPins[0].Equals(default(MemoryHandle)));
+            args.BufferList = null;
+            Assert.True(listPins[0].Equals(default(MemoryHandle)));
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void NativePacketMemory_SetupUsesOnlyPacketStorage()
+        {
+            using var memory = new NativeMemoryManager(4);
+            // The test observes ownership only. Keep the fixture array intrinsically immovable.
+            byte[] buffer = GC.AllocateArray<byte>(4, pinned: true);
+            using var args = new SocketAsyncEventArgs { BufferList = new[] { new ArraySegment<byte>(buffer) } };
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var stateField = typeof(SocketAsyncEventArgs).GetField("_sendPacketsState", Hidden)!;
+            stateField.SetValue(args, Activator.CreateInstance(stateField.FieldType, nonPublic: true));
+            var bufferListStorage = typeof(SocketAsyncEventArgs).GetField("_multipleBufferMemoryHandles", Hidden)!;
+            var listPins = (MemoryHandle[])bufferListStorage.GetValue(args)!;
+            MemoryHandle original = listPins[0];
+            Assert.False(original.Equals(default(MemoryHandle)));
+
+            try
+            {
+                var elements = new[] { new SendPacketsElement(memory.Memory) };
+                typeof(SocketAsyncEventArgs).GetMethod("SetupPinHandlesSendPackets", Hidden)!
+                    .Invoke(args, new object[] { elements, 0, 0, elements.Length });
+                Assert.True(memory.IsRetained);
+                Assert.Same(listPins, bufferListStorage.GetValue(args));
+                Assert.Equal(original, listPins[0]);
+            }
+            finally
+            {
+                typeof(SocketAsyncEventArgs).GetMethod("FinishOperationSendPackets", Hidden)!.Invoke(args, null);
+            }
+
+            Assert.False(memory.IsRetained);
+            Assert.Equal(original, listPins[0]);
+            GC.KeepAlive(buffer);
+        }
+
+        private sealed class ThrowOnPinMemoryManager : MemoryManager<byte>
+        {
+            private readonly byte[] _buffer = new byte[1];
+            public override Span<byte> GetSpan() => _buffer;
+            public override MemoryHandle Pin(int elementIndex = 0) => throw new InvalidOperationException();
+            public override void Unpin() { }
+            protected override void Dispose(bool disposing) { }
+        }
+
         [Theory]
         [InlineData(BufferType.ByteArray)]
         [InlineData(BufferType.ManagedMemory)]
@@ -664,7 +766,7 @@ namespace System.Net.Sockets.Tests
             SendPackets(new[] { element }, expectedResult, bytesExpected);
         }
 
-        private void SendPackets(SendPacketsElement[] elements, SocketError expectedResult, int bytesExpected, byte[] contentExpected = null)
+        private void SendPackets(SendPacketsElement[] elements, SocketError expectedResult, int bytesExpected, byte[] contentExpected = null, Action afterCompletion = null)
         {
             Assert.True(Capability.IPv6Support());
 
@@ -688,7 +790,7 @@ namespace System.Net.Sockets.Tests
                         }
                         Assert.Equal(expectedResult, args.SocketError);
                         Assert.Equal(bytesExpected, args.BytesTransferred);
-
+                        afterCompletion?.Invoke();
                     }
 
                     if (contentExpected != null) {

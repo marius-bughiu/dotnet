@@ -10,13 +10,12 @@ namespace NuGet.Configuration
     internal class SearchNode
     {
         public readonly Dictionary<char, SearchNode> Children;
-        public bool IsGlobbing { get; set; }
+        public List<string>? PrefixSources;
         public List<string>? PackageSources;
 
         public SearchNode()
         {
             Children = new Dictionary<char, SearchNode>();
-            IsGlobbing = false;
         }
     }
 }

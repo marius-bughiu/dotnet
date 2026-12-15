@@ -479,13 +479,25 @@ internal static partial class Interop
             return sslHandle;
         }
 
-        internal static SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out byte[]? outputBuffer)
+        internal static SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out bool missingExtension)
         {
             int ret = Interop.Ssl.SslRenegotiate(sslContext, out Ssl.SslErrorCode errorCode);
+            missingExtension = false;
 
-            outputBuffer = Array.Empty<byte>();
             if (ret != 1)
             {
+                if (ret == 0)
+                {
+                    // The TLS 1.3 post-handshake request leaves its reason on the OpenSSL error
+                    // queue. Capture it before GetSslError can drain it. OpenSSL 1.1 stores
+                    // a function code between the library and reason; OpenSSL 3 removed it.
+                    const ulong SslLibrary = 20; // ERR_LIB_SSL
+                    const ulong ExtensionNotReceived = 279; // SSL_R_EXTENSION_NOT_RECEIVED
+                    ulong error = Crypto.ErrPeekLastError();
+                    missingExtension = OpenSslVersionNumber() >= 0x30000000L
+                        ? error == ((SslLibrary << 23) | ExtensionNotReceived)
+                        : (error >> 24) == SslLibrary && (error & 0xFFF) == ExtensionNotReceived;
+                }
                 return new SecurityStatusPal(SecurityStatusPalErrorCode.InternalError, GetSslError(ret, errorCode));
             }
             return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);

@@ -19,6 +19,13 @@
     <RuntimeArg>--runtime-id $(OverrideTargetRid)</RuntimeArg>
 
     <BuildCommandArgs>$(StandardSourceBuildArgs)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:VersionSuffix=$(ForeverSdkVersionSuffix)</BuildCommandArgs>
+    <!-- Use the runtime archives and packs produced for the target RID. -->
+    <BuildCommandArgs>$(BuildCommandArgs) /p:MicrosoftNETCoreAppRuntimePackageVersion=$(ForeverRuntimeVersion)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:MicrosoftNETCoreAppHostPackageVersion=$(ForeverRuntimeVersion)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:MicrosoftNETCoreAppRefPackageVersion=$(ForeverRuntimeVersion)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:MicrosoftAspNetCoreAppRuntimePackageVersion=$(ForeverRuntimeVersion)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:MicrosoftAspNetCoreAppRefPackageVersion=$(ForeverRuntimeVersion)</BuildCommandArgs>
     <BuildCommandArgs>$(BuildCommandArgs) $(RuntimeArg)</BuildCommandArgs>
 
     <!--

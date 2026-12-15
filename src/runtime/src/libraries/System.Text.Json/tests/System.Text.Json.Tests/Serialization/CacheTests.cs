@@ -15,6 +15,128 @@ namespace System.Text.Json.Serialization.Tests
 {
     public static class CacheTests
     {
+        [Theory]
+        [InlineData(256, true, false)]
+        [InlineData(257, false, false)]
+        [InlineData(256, true, true)]
+        [InlineData(257, false, true)]
+        public static void UnmappedPropertyCache_HonorsLengthBoundary(int length, bool shouldCache, bool constructorParameter)
+        {
+            string name = new string('n', length);
+            AssertUnmappedCache(name, "\"" + name + "\"", shouldCache, constructorParameter);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public static void UnmappedPropertyCache_HonorsDecodedUtf8Length(bool constructorParameter, bool escapeName)
+        {
+            foreach (int utf8Length in new[] { 256, 257 })
+            {
+                string name = new string('é', 128) + (utf8Length == 257 ? "a" : string.Empty);
+                Assert.Equal(utf8Length, Encoding.UTF8.GetByteCount(name));
+                string jsonName = escapeName ? JsonSerializer.Serialize(name) : "\"" + name + "\"";
+                if (escapeName)
+                {
+                    Assert.Contains("\\u", jsonName);
+                }
+
+                AssertUnmappedCache(name, jsonName, utf8Length == 256, constructorParameter);
+            }
+        }
+
+        private static void AssertUnmappedCache(string name, string jsonName, bool shouldCache, bool constructorParameter)
+        {
+            // The context cache keys include resolver identity. Give each spelling its own metadata.
+            var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+            options.MakeReadOnly();
+            string json = "{" + jsonName + ":1}";
+            Type model = constructorParameter ? typeof(ParameterizedCacheModel) : typeof(CacheBoundaryModel);
+            var typeInfo = options.GetTypeInfo(model);
+            string cacheName = constructorParameter ? "_parameterRefsSorted" : "_propertyRefsSorted";
+            var field = typeof(JsonTypeInfo).GetField(cacheName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Assert.Empty((Array?)field.GetValue(typeInfo) ?? Array.Empty<object>());
+            Assert.NotNull(JsonSerializer.Deserialize(json, model, options));
+            Assert.Equal(shouldCache, CacheContainsName(typeInfo, field, name));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void MappedPropertyCache_LongNamesCanUseFastLookup(bool constructorParameter)
+        {
+            string name = new string('é', 129); // 258 UTF-8 bytes.
+            Type model = constructorParameter ? typeof(ParameterizedCacheModel) : typeof(CacheBoundaryModel);
+            var resolver = new DefaultJsonTypeInfoResolver();
+            resolver.Modifiers.Add(metadata =>
+            {
+                if (metadata.Type == model)
+                {
+                    Assert.Single(metadata.Properties).Name = name;
+                }
+            });
+            var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+            options.MakeReadOnly();
+            JsonTypeInfo info = options.GetTypeInfo(model);
+            string cacheName = constructorParameter ? "_parameterRefsSorted" : "_propertyRefsSorted";
+            var field = typeof(JsonTypeInfo).GetField(cacheName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Assert.False(CacheContainsName(info, field, name));
+
+            string json = "{" + JsonSerializer.Serialize(name) + ":42}";
+            object value = JsonSerializer.Deserialize(json, model, options)!;
+            Assert.Equal(42, value is ParameterizedCacheModel parameterized ? parameterized.Known : ((CacheBoundaryModel)value).Known);
+            Assert.True(CacheContainsName(info, field, name));
+        }
+
+        private static bool CacheContainsName(JsonTypeInfo info, FieldInfo field, string name)
+        {
+            var refs = (Array?)field.GetValue(info);
+            return refs?.Cast<object>().Any(entry =>
+            {
+                byte[] cachedName = (byte[])entry.GetType().GetField("NameFromJson")!.GetValue(entry)!;
+                return Encoding.UTF8.GetString(cachedName) == name;
+            }) == true;
+        }
+
+        private sealed class CacheBoundaryModel { public int Known { get; set; } }
+
+        private sealed class ParameterizedCacheModel
+        {
+            public ParameterizedCacheModel(int known) => Known = known;
+            public int Known { get; }
+        }
+
+        [Theory]
+        [InlineData(1_024, true)]
+        [InlineData(1_025, false)]
+        public static void FlagsNameCache_HonorsLengthBoundary(int length, bool shouldCache)
+        {
+            var options = new JsonSerializerOptions();
+            var policy = new FlagsBoundaryPolicy(length);
+            options.Converters.Add(new JsonStringEnumConverter<CacheFlags>(policy));
+            string combined = policy.ConvertName(nameof(CacheFlags.First)) + ", " + policy.ConvertName(nameof(CacheFlags.Second));
+            Assert.Equal(length, combined.Length);
+            Assert.Equal(CacheFlags.First | CacheFlags.Second,
+                JsonSerializer.Deserialize<CacheFlags>(JsonSerializer.Serialize(combined), options));
+
+            var converter = options.GetConverter(typeof(CacheFlags));
+            var field = converter.GetType().GetField("_nameCacheForReading", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var cache = (IDictionary<string, CacheFlags>)field.GetValue(converter)!;
+            Assert.Equal(shouldCache, cache.ContainsKey(combined));
+        }
+
+        [Flags]
+        private enum CacheFlags { First = 1, Second = 2 }
+
+        private sealed class FlagsBoundaryPolicy : JsonNamingPolicy
+        {
+            private readonly string _first;
+            public FlagsBoundaryPolicy(int combinedLength) => _first = new string('x', combinedLength - ", beta".Length);
+            public override string ConvertName(string name) => name == nameof(CacheFlags.First) ? _first : "beta";
+        }
+
         [Fact, OuterLoop]
         public static async Task MultipleThreads_SameType_DifferentJson_Looping()
         {

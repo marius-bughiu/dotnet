@@ -45,7 +45,6 @@ FORWARDING_HANDLER::FORWARDING_HANDLER(
     m_dwHandlers (1), // default http handler
     m_fDoneAsyncCompletion(FALSE),
     m_fHttpHandleInClose(FALSE),
-    m_fWebSocketHandleInClose(FALSE),
     m_fServerResetConn(FALSE),
     m_cRefs(1),
     m_pW3Context(pW3Context),
@@ -453,6 +452,10 @@ REQUEST_NOTIFICATION_STATUS
         {
             FAILURE(HRESULT_FROM_WIN32(GetLastError()));
         }
+
+        // Startup failures drain through WebSocket callbacks, not the HTTP error path.
+        m_pWebSocket->Start();
+
         retVal = RQ_NOTIFICATION_PENDING;
         goto Finished;
     }
@@ -598,9 +601,8 @@ Failure:
         }
     }
 
-    if (m_pWebSocket != NULL && !m_fWebSocketHandleInClose)
+    if (m_pWebSocket != NULL && m_webSocketClose.TryBeginCleanup())
     {
-        m_fWebSocketHandleInClose = TRUE;
         m_pWebSocket->TerminateRequest();
     }
 
@@ -1440,9 +1442,8 @@ Finished:
             m_hRequest = NULL;
         }
 
-        if (m_pWebSocket != NULL && !m_fWebSocketHandleInClose)
+        if (m_pWebSocket != NULL && m_webSocketClose.TryBeginCleanup())
         {
-            m_fWebSocketHandleInClose = TRUE;
             m_pWebSocket->TerminateRequest();
         }
 

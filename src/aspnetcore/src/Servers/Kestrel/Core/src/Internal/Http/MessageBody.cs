@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipelines;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure;
@@ -17,10 +18,99 @@ internal abstract class MessageBody
 
     private bool _send100Continue = true;
     private long _observedBytes;
+    // A read can finish after the application has returned and StopAsync has run.
+    private readonly object _timingLock = new();
     private bool _stopped;
+    private int _pendingReads;
 
-    protected bool _timingEnabled;
-    protected bool _backpressure;
+    // Stream pooling must account for the entire asynchronous read, from a pending 100-continue through copying and advancing its buffer.
+    internal bool HasPendingRead => Volatile.Read(ref _pendingReads) != 0;
+
+    private volatile bool _readerClosed;
+    private PipeReader? _readerToComplete;
+
+    internal void BeginRead()
+    {
+        lock (_timingLock)
+        {
+            _pendingReads++;
+        }
+    }
+
+    internal void EndRead()
+    {
+        PipeReader reader;
+        lock (_timingLock)
+        {
+            Debug.Assert(_pendingReads > 0);
+            if (_pendingReads != 1 || _readerToComplete is null)
+            {
+                _pendingReads--;
+                return;
+            }
+
+            // Keep the final reference visible to the stream pool until the pipe has
+            // returned its segments. Pipe callbacks must run outside this lock.
+            reader = _readerToComplete;
+            _readerToComplete = null;
+        }
+
+        try
+        {
+            reader.Complete();
+        }
+        finally
+        {
+            lock (_timingLock)
+            {
+                _pendingReads--;
+            }
+        }
+    }
+
+    internal void CompleteReader(PipeReader reader)
+    {
+        // Stream shutdown can precede the first read starting its timer.
+        TryStop();
+
+        bool wakeReader;
+        lock (_timingLock)
+        {
+            if (_readerClosed)
+            {
+                return;
+            }
+
+            _readerClosed = true;
+            _readerToComplete = reader;
+            // Keep cancellation itself inside the reader lifetime. The callback can
+            // release a pending read synchronously, including the last buffer owner.
+            wakeReader = _pendingReads++ != 0;
+        }
+
+        try
+        {
+            if (wakeReader)
+            {
+                reader.CancelPendingRead();
+            }
+        }
+        finally
+        {
+            EndRead();
+        }
+    }
+
+    protected void ThrowIfRequestReaderClosed()
+    {
+        if (_readerClosed)
+        {
+            throw new InvalidOperationException("Reading is not allowed after the reader was completed.");
+        }
+    }
+
+    private bool _timingEnabled;
+    private bool _backpressure;
     protected long _alreadyTimedBytes;
     protected long _examinedUnconsumedBytes;
 
@@ -96,6 +186,9 @@ internal abstract class MessageBody
 
     public virtual void Reset()
     {
+        Debug.Assert(!HasPendingRead);
+        Debug.Assert(_readerToComplete is null);
+        _readerClosed = false;
         _send100Continue = true;
         _observedBytes = 0;
         _stopped = false;
@@ -137,8 +230,14 @@ internal abstract class MessageBody
 
             if (_context.MinRequestBodyDataRate != null)
             {
-                _timingEnabled = true;
-                _context.TimeoutControl.StartRequestBody(_context.MinRequestBodyDataRate);
+                lock (_timingLock)
+                {
+                    if (!_stopped)
+                    {
+                        _context.TimeoutControl.StartRequestBody(_context, _context.MinRequestBodyDataRate);
+                        _timingEnabled = true;
+                    }
+                }
             }
         }
 
@@ -147,31 +246,26 @@ internal abstract class MessageBody
 
     protected void TryStop()
     {
-        if (_stopped)
+        lock (_timingLock)
         {
-            return;
-        }
-
-        _stopped = true;
-
-        if (!RequestUpgrade && !ExtendedConnect)
-        {
-            // Accessing TraceIdentifier will lazy-allocate a string ID
-            // Don't access TraceIdentifer unless logging is enabled.
-            if (Log.IsEnabled(LogLevel.Debug))
+            if (_stopped)
             {
-                Log.RequestBodyDone(_context.ConnectionIdFeature, _context.TraceIdentifier);
+                return;
             }
 
+            _stopped = true;
             if (_timingEnabled)
             {
-                if (_backpressure)
-                {
-                    _context.TimeoutControl.StopTimingRead();
-                }
-
-                _context.TimeoutControl.StopRequestBody();
+                StopPendingReadTiming();
+                _context.TimeoutControl.StopRequestBody(_context);
+                _timingEnabled = false;
             }
+        }
+
+        // Accessing TraceIdentifier will lazy-allocate a string ID.
+        if (!RequestUpgrade && !ExtendedConnect && Log.IsEnabled(LogLevel.Debug))
+        {
+            Log.RequestBodyDone(_context.ConnectionIdFeature, _context.TraceIdentifier);
         }
     }
 
@@ -210,11 +304,7 @@ internal abstract class MessageBody
                 continueTask.GetAwaiter().GetResult();
             }
 
-            if (_timingEnabled)
-            {
-                _backpressure = true;
-                _context.TimeoutControl.StartTimingRead();
-            }
+            StartPendingReadTiming();
         }
 
         return readAwaitable;
@@ -224,13 +314,20 @@ internal abstract class MessageBody
     {
         await continueTask;
 
-        if (_timingEnabled)
-        {
-            _backpressure = true;
-            _context.TimeoutControl.StartTimingRead();
-        }
-
+        StartPendingReadTiming();
         return await readAwaitable;
+    }
+
+    private void StartPendingReadTiming()
+    {
+        lock (_timingLock)
+        {
+            if (_timingEnabled)
+            {
+                _context.TimeoutControl.StartTimingRead(_context);
+                _backpressure = true;
+            }
+        }
     }
 
     protected void CountBytesRead(long bytesInReadResult)
@@ -239,22 +336,33 @@ internal abstract class MessageBody
 
         if (numFirstSeenBytes > 0)
         {
-            _context.TimeoutControl.BytesRead(numFirstSeenBytes);
+            _context.TimeoutControl.BytesRead(_context, numFirstSeenBytes);
         }
     }
 
     protected void StopTimingRead(long bytesInReadResult)
     {
-        CountBytesRead(bytesInReadResult);
-
-        if (_backpressure)
+        lock (_timingLock)
         {
-            _backpressure = false;
-            _context.TimeoutControl.StopTimingRead();
+            if (!_stopped)
+            {
+                CountBytesRead(bytesInReadResult);
+                StopPendingReadTiming();
+            }
         }
     }
 
-    protected long TrackConsumedAndExaminedBytes(ReadResult readResult, SequencePosition consumed, SequencePosition examined)
+    private void StopPendingReadTiming()
+    {
+        Debug.Assert(Monitor.IsEntered(_timingLock));
+        if (_backpressure)
+        {
+            _backpressure = false;
+            _context.TimeoutControl.StopTimingRead(_context);
+        }
+    }
+
+    protected long TrackConsumedAndExaminedBytes(ReadResult readResult, SequencePosition consumed, SequencePosition examined, PipeReader? reader = null)
     {
         // This code path is fairly hard to understand so let's break it down with an example
         // ReadAsync returns a ReadResult of length 50.
@@ -296,6 +404,10 @@ internal abstract class MessageBody
         {
             totalLength = readResult.Buffer.Length;
         }
+
+        // HTTP/2 and HTTP/3 advance the request pipe here. Compute lengths while the buffer
+        // is live, but only commit accounting once the pipe has accepted both positions.
+        reader?.AdvanceTo(consumed, examined);
 
         var newlyExaminedBytes = examinedLength - _examinedUnconsumedBytes;
         _examinedUnconsumedBytes += newlyExaminedBytes - consumedLength;

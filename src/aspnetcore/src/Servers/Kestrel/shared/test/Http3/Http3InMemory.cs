@@ -36,7 +36,7 @@ internal class Http3InMemory
     public Http3InMemory(ServiceContext serviceContext, MockTimeProvider mockTimeProvider, ITimeoutHandler timeoutHandler, ILoggerFactory loggerFactory)
     {
         _serviceContext = serviceContext;
-        _timeoutControl = new TimeoutControl(new TimeoutControlConnectionInvoker(this, timeoutHandler), mockTimeProvider);
+        _timeoutControl = new TimeoutControl(new TimeoutControlConnectionInvoker(this, timeoutHandler), mockTimeProvider, new StreamRequestBodyDataRateLimiter());
         _timeoutControl.Debugger = new TestDebugger();
 
         _mockTimeProvider = mockTimeProvider;

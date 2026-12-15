@@ -19,6 +19,25 @@ namespace Microsoft.AspNetCore.Mvc.Formatters;
 /// </summary>
 public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFormatterExceptionPolicy
 {
+    // Metadata handling and converters (including JSON Patch) can replace the original
+    // reader. Stop conversion at the serializer boundary, independent of the active reader.
+    private sealed class ModelStateLimitException : Exception
+    {
+    }
+
+    private static bool IsInputError(Exception error)
+        => error is JsonException or OverflowException or FormatException;
+
+    private static bool IsLimitAbort(Exception error, ModelStateLimitException? abort)
+    {
+        // Json.NET 13.0.3 reports a new error thrown from an active error callback as
+        // a context mismatch when there is an enclosing object (GetErrorContext).
+        // Only recognize that specific diagnostic during our own limit abort.
+        return abort is not null && (ReferenceEquals(error, abort) ||
+            (error is InvalidOperationException { Message: "Current error context error is different to requested error." } &&
+             error.Source == typeof(JsonSerializer).Assembly.GetName().Name));
+    }
+
     private readonly IArrayPool<char> _charPool;
     private readonly ILogger _logger;
     private readonly ObjectPoolProvider _objectPoolProvider;
@@ -138,8 +157,9 @@ public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFo
         }
 
         var successful = true;
-        Exception? exception = null;
-        object? model;
+        ExceptionDispatchInfo? applicationError = null;
+        ModelStateLimitException? limitAbort = null;
+        object? model = null;
 
         using (var streamReader = context.ReaderFactory(readStream, encoding))
         {
@@ -159,6 +179,10 @@ public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFo
             try
             {
                 model = jsonSerializer.Deserialize(jsonReader, type);
+            }
+            catch (Exception error) when (IsLimitAbort(error, limitAbort))
+            {
+                // ModelState owns the limit marker. Preserve any earlier application failure.
             }
             finally
             {
@@ -189,19 +213,7 @@ public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFo
             }
         }
 
-        if (exception is not null && exception is not (JsonException or OverflowException or FormatException))
-        {
-            // At this point we've already recorded all exceptions as an entry in the ModelStateDictionary.
-            // We only need to rethrow an exception if we believe it needs to be handled by something further up
-            // the stack.
-            // JsonException, OverflowException, and FormatException are assumed to be only encountered when
-            // parsing the JSON and are consequently "safe" to be exposed as part of ModelState. Everything else
-            // needs to be rethrown.
-
-            var exceptionDispatchInfo = ExceptionDispatchInfo.Capture(exception);
-            exceptionDispatchInfo.Throw();
-        }
-
+        applicationError?.Throw();
         return InputFormatterResult.Failure();
 
         void ErrorHandler(object? sender, Newtonsoft.Json.Serialization.ErrorEventArgs eventArgs)
@@ -214,6 +226,22 @@ public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFo
             }
 
             successful = false;
+            var exception = eventArgs.ErrorContext.Error;
+            if (!IsInputError(exception))
+            {
+                // Another callback may handle this error or report a later input error.
+                applicationError ??= ExceptionDispatchInfo.Capture(exception);
+            }
+
+            // Do not continue conversion once ModelState cannot retain more errors.
+            if (context.ModelState.HasReachedMaxErrors)
+            {
+                // The limit may have changed since earlier errors were recorded.
+                // ModelState tracks whether it has already added the limit marker.
+                context.ModelState.TryAddModelError(string.Empty, eventArgs.ErrorContext.Error, context.Metadata);
+                limitAbort = new ModelStateLimitException();
+                throw limitAbort;
+            }
 
             // The following addMember logic is intended to append the names of missing required properties to the
             // ModelStateDictionary key. Normally, just the ModelName and ErrorContext.Path is used for this key,
@@ -302,16 +330,18 @@ public partial class NewtonsoftJsonInputFormatter : TextInputFormatter, IInputFo
             // Handle path combinations such as ""+"Property", "Parent"+"Property", or "Parent"+"[12]".
             var key = ModelNames.CreatePropertyModelName(context.ModelName, path);
 
-            exception = eventArgs.ErrorContext.Error;
-
             var metadata = GetPathMetadata(context.Metadata, path);
             var modelStateException = WrapExceptionForModelState(exception);
-            context.ModelState.TryAddModelError(key, modelStateException, metadata);
+            var added = context.ModelState.TryAddModelError(key, modelStateException, metadata);
             Log.JsonInputException(_logger, exception);
+            if (!added)
+            {
+                // ModelState reserved its last slot for the limit marker on this error.
+                limitAbort = new ModelStateLimitException();
+                throw limitAbort;
+            }
 
-            // Error must always be marked as handled
-            // Failure to do so can cause the exception to be rethrown at every recursive level and
-            // overflow the stack for x64 CLR processes
+            // Mark the error handled so deserialization continues.
             eventArgs.ErrorContext.Handled = true;
         }
     }

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http2.FlowControl;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure;
 using Microsoft.AspNetCore.Testing;
 using Moq;
@@ -10,6 +11,7 @@ namespace Microsoft.AspNetCore.Server.Kestrel.Core.Tests;
 
 public class TimeoutControlTests
 {
+    private readonly HttpProtocol _request = Mock.Of<HttpProtocol>();
     private readonly Mock<ITimeoutHandler> _mockTimeoutHandler;
     private readonly TimeoutControl _timeoutControl;
     private readonly MockTimeProvider _timeProvider;
@@ -66,12 +68,12 @@ public class TimeoutControlTests
         var now = _timeProvider.GetTimestamp();
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick during grace period w/ low data rate
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(10);
+        _timeoutControl.BytesRead(_request, 10);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -81,7 +83,7 @@ public class TimeoutControlTests
         now += _timeProvider.TimestampFrequency;
         _timeoutControl.Tick(now);
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(10);
+        _timeoutControl.BytesRead(_request, 10);
         _timeoutControl.Tick(now);
 
         // Timed out
@@ -98,19 +100,19 @@ public class TimeoutControlTests
         var now = _timeProvider.GetTimestamp();
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Set base data rate to 200 bytes/second
         now += _timeProvider.TimestampFrequency;
         _timeoutControl.Tick(now);
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(400);
+        _timeoutControl.BytesRead(_request, 400);
         _timeoutControl.Tick(now);
 
         // Data rate: 200 bytes/second
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(200);
+        _timeoutControl.BytesRead(_request, 200);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -118,7 +120,7 @@ public class TimeoutControlTests
 
         // Data rate: 150 bytes/second
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(0);
+        _timeoutControl.BytesRead(_request, 0);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -126,7 +128,7 @@ public class TimeoutControlTests
 
         // Data rate: 120 bytes/second
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(0);
+        _timeoutControl.BytesRead(_request, 0);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -134,7 +136,7 @@ public class TimeoutControlTests
 
         // Data rate: 100 bytes/second
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(0);
+        _timeoutControl.BytesRead(_request, 0);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -142,7 +144,7 @@ public class TimeoutControlTests
 
         // Data rate: ~85 bytes/second
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(0);
+        _timeoutControl.BytesRead(_request, 0);
         _timeoutControl.Tick(now);
 
         // Timed out
@@ -157,8 +159,8 @@ public class TimeoutControlTests
         // Initialize timestamp
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick at 3s, expected counted time is 3s, expected data rate is 200 bytes/second
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
@@ -166,12 +168,12 @@ public class TimeoutControlTests
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
-        _timeoutControl.BytesRead(600);
+        _timeoutControl.BytesRead(_request, 600);
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
 
         // Pause at 3.5s
         _timeProvider.Advance(TimeSpan.FromSeconds(0.5));
-        _timeoutControl.StopTimingRead();
+        _timeoutControl.StopTimingRead(_request);
 
         // Tick at 4s, expected counted time is 4s (first tick after pause goes through), expected data rate is 150 bytes/second
         _timeProvider.Advance(TimeSpan.FromSeconds(0.5));
@@ -186,7 +188,7 @@ public class TimeoutControlTests
 
         // Resume at 6.5s
         _timeProvider.Advance(TimeSpan.FromSeconds(0.5));
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick at 9s, expected counted time is 6s, expected data rate is 100 bytes/second
         _timeProvider.Advance(TimeSpan.FromSeconds(1.0));
@@ -213,30 +215,30 @@ public class TimeoutControlTests
         // Initialize timestamp
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick at 2s, expected counted time is 2s, expected data rate is 100 bytes/second
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
-        _timeoutControl.BytesRead(200);
+        _timeoutControl.BytesRead(_request, 200);
 
         // Not timed out
         _mockTimeoutHandler.Verify(h => h.OnTimeout(It.IsAny<TimeoutReason>()), Times.Never);
 
         // Pause at 2.25s
         _timeProvider.Advance(TimeSpan.FromSeconds(0.25));
-        _timeoutControl.StopTimingRead();
+        _timeoutControl.StopTimingRead(_request);
 
         // Resume at 2.5s
         _timeProvider.Advance(TimeSpan.FromSeconds(0.25));
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick at 3s, expected counted time is 3s, expected data rate is 100 bytes/second
         _timeProvider.Advance(TimeSpan.FromSeconds(0.5));
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
 
         // Not timed out
@@ -259,14 +261,14 @@ public class TimeoutControlTests
         // Initialize timestamp
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         _timeoutControl.SetTimeout(timeout, TimeoutReason.RequestBodyDrain);
 
         // Tick beyond grace period with low data rate
         _timeProvider.Advance(TimeSpan.FromSeconds(3));
-        _timeoutControl.BytesRead(1);
+        _timeoutControl.BytesRead(_request, 1);
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
 
         // Not timed out
@@ -292,15 +294,15 @@ public class TimeoutControlTests
         _timeoutControl.Initialize();
         _timeoutControl.InitializeHttp2(flowControl);
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick past grace period
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
 
         // Induce low flow control availability
@@ -337,20 +339,20 @@ public class TimeoutControlTests
         var now = _timeProvider.GetTimestamp();
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         // Tick past grace period
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
 
         // Read 100 bytes in 2 seconds with a single tick
         now += _timeProvider.TimestampFrequency * 2;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
 
         // Not timed out
@@ -358,7 +360,7 @@ public class TimeoutControlTests
 
         // Read 100 bytes in 2 seconds in two ticks
         now += _timeProvider.TimestampFrequency;
-        _timeoutControl.BytesRead(100);
+        _timeoutControl.BytesRead(_request, 100);
         _timeoutControl.Tick(now);
         now += _timeProvider.TimestampFrequency;
         _timeoutControl.Tick(now);
@@ -506,14 +508,14 @@ public class TimeoutControlTests
         // Initialize timestamp
         _timeoutControl.Initialize();
 
-        _timeoutControl.StartRequestBody(minRate);
-        _timeoutControl.StartTimingRead();
+        _timeoutControl.StartRequestBody(_request, minRate);
+        _timeoutControl.StartTimingRead(_request);
 
         AdvanceClock(gracePeriod);
 
         // Tick after grace period w/ low data rate
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
-        _timeoutControl.BytesRead(1);
+        _timeoutControl.BytesRead(_request, 1);
         _timeoutControl.Tick(_timeProvider.GetTimestamp());
     }
 

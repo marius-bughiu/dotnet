@@ -140,6 +140,11 @@ internal static partial class Interop
             uint headersLength,
             uint modifiers)
         {
+            if (modifiers == Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE && headers.EndsWith(":", StringComparison.Ordinal))
+            {
+                APICallHistory.ClearedRequestHeaders.Add(headers);
+            }
+
             return true;
         }
 
@@ -508,6 +513,10 @@ internal static partial class Interop
             else if (option == Interop.WinHttp.WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS)
             {
                 APICallHistory.WinHttpOptionMaxHttpAutomaticRedirects = optionData;
+            }
+            else if (option == Interop.WinHttp.WINHTTP_OPTION_AUTOLOGON_POLICY)
+            {
+                APICallHistory.AutoLogonPolicy = optionData;
             }
             else if (option == Interop.WinHttp.WINHTTP_OPTION_REDIRECT_POLICY)
             {

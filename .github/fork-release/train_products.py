@@ -157,12 +157,16 @@ def verify_products(component, files, source_root, runtime):
     names = {'runtime':f'dotnet-runtime-{runtime}-linux-x64.tar.gz',
              'aspnetcore':f'aspnetcore-shared-framework-{runtime}-linux-x64.tar.gz',
              'sdk':f'dotnet-toolset-internal-{sdk}.zip','installer':f'dotnet-sdk-{sdk}-win-x64.zip'}
-    if component=='dotnet':
-        matches=[name for name in files if re.fullmatch(r'dotnet-sdk-'+re.escape(sdk)+r'-[A-Za-z0-9.-]+-x64\.tar\.gz',name)]
-        if len(matches)!=1: raise ValueError(f'Expected a source-built {sdk} Linux SDK archive')
-        name=matches[0]
+    rid = 'win-x64' if component == 'installer' else 'linux-x64'
+    if component == 'dotnet':
+        archive = re.compile(r'dotnet-sdk-' + re.escape(sdk) + r'-(?P<rid>[A-Za-z0-9.-]+-x64)\.tar\.gz')
+        matches = [match for name in files if (match := archive.fullmatch(name))]
+        if len(matches) != 1:
+            raise ValueError(f'Expected a source-built {sdk} Linux SDK archive')
+        name = matches[0][0]
+        rid = matches[0]['rid']
     else:
-        name=names[component]
+        name = names[component]
     expected={name}
     if component=='installer': expected.add(name[:-4]+'.exe')
     require_equal(set(files),expected,component+' release archives')
@@ -177,7 +181,6 @@ def verify_products(component, files, source_root, runtime):
         if component=='sdk' or (component=='runtime' and fx!='Microsoft.NETCore.App') or (component=='aspnetcore' and fx!='Microsoft.AspNetCore.App'):
             continue
         root='shared/'+fx; layouts[root]=runtime; prefix=f'{root}/{runtime}/'
-        rid = 'win-x64' if component=='installer' else 'linux-x64'
         paths[prefix+fx+'.deps.json']=f'{fx}.Runtime.{rid}/{runtime}'
         paths[prefix+'.version']=runtime
         binaries.add(prefix+('System.Private.CoreLib.dll' if fx=='Microsoft.NETCore.App' else 'Microsoft.AspNetCore.dll'))

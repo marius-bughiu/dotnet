@@ -54,7 +54,7 @@ namespace Microsoft.Diagnostics.TestHelpers
             {
                 targetPlatform = OSPlatform.OSX;
             }
-            _symbolService.AddDirectoryPath(Path.GetDirectoryName(DumpFile));
+            _symbolService.AddAutomaticDirectoryPath(Path.GetDirectoryName(Path.GetFullPath(DumpFile)));
             return new TargetFromDataReader(_dataTarget.DataReader, targetPlatform, this, _targetIdFactory++, DumpFile);
         }
 

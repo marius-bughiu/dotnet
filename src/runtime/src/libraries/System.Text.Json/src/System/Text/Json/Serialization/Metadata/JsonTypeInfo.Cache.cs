@@ -27,6 +27,7 @@ namespace System.Text.Json.Serialization.Metadata
 
         // The limit to how many property names from the JSON are cached in _propertyRefsSorted before using PropertyCache.
         private const int PropertyNameCountCacheThreshold = 64;
+        private const int MaxUnmappedPropertyNameLength = 256;
 
         // The number of parameters the deserialization constructor has. If this is not equal to ParameterCache.Count, this means
         // that not all parameters are bound to object properties, and an exception will be thrown if deserialization is attempted.
@@ -220,7 +221,8 @@ namespace System.Text.Json.Serialization.Metadata
             }
 
             // Do a quick check for the stable (after warm-up) case.
-            if (cacheCount < PropertyNameCountCacheThreshold)
+            if ((info != JsonPropertyInfo.s_missingProperty || utf8PropertyName.Length <= MaxUnmappedPropertyNameLength) &&
+                cacheCount < PropertyNameCountCacheThreshold)
             {
                 // Do a slower check for the warm-up case.
                 if (frame.PropertyRefCache != null)
@@ -356,7 +358,8 @@ namespace System.Text.Json.Serialization.Metadata
             }
 
             // Do a quick check for the stable (after warm-up) case.
-            if (cacheCount < ParameterNameCountCacheThreshold)
+            if ((info != null || utf8PropertyName.Length <= MaxUnmappedPropertyNameLength) &&
+                cacheCount < ParameterNameCountCacheThreshold)
             {
                 // Do a slower check for the warm-up case.
                 if (frame.CtorArgumentState!.ParameterRefCache != null)

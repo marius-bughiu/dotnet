@@ -120,6 +120,18 @@
     <AssemblyVersion>$(AspNetCoreMajorMinorVersion).0.0</AssemblyVersion>
   </PropertyGroup>
 
+  <!-- These separately packaged libraries and targeting-pack analyzers share the
+       assembly version from the final upstream .NET 8 distribution. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Microsoft.AspNetCore.App.Analyzers' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.App.CodeFixes' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Components.Analyzers' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Http.RequestDelegateGenerator' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Grpc.JsonTranscoding' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.JsonPatch' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Mvc.NewtonsoftJson'">
+    <AssemblyVersion>8.0.34.0</AssemblyVersion>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- Do not update the Microsoft.AspNetCore.App KnownFrameworkReference item unless requested. -->
     <UpdateAspNetCoreKnownFramework>false</UpdateAspNetCoreKnownFramework>

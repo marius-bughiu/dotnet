@@ -93,6 +93,24 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
             }
         }
 
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public static void DelegatedOcspResponder_ValidStatusWithAdditionalChainCandidate()
+        {
+            SimpleTest(
+                PkiOptions.OcspEverywhere | PkiOptions.IssuerAuthorityHasDesignatedOcspResponder,
+                (root, intermediate, endEntity, holder, responder) =>
+                {
+                    using RSA key = RSA.Create(2048);
+                    var request = new CertificateRequest("CN=Additional chain candidate", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    using X509Certificate2 additional = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+                    holder.Chain.ChainPolicy.ExtraStore.Add(additional);
+
+                    SimpleRevocationBody(holder, endEntity, rootRevoked: false, issrRevoked: false, leafRevoked: false);
+                });
+        }
+
         [Theory]
         [MemberData(nameof(AllViableRevocation))]
         public static void NothingRevoked(PkiOptions pkiOptions)

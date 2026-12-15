@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 
 namespace System
 {
@@ -17,21 +16,6 @@ namespace System
     // rather than a global seed for the entire AppDomain.
     internal static class HashCodeRandomization
     {
-#if !NET
-        private static readonly ulong s_seed = GenerateSeed();
-
-        private static ulong GenerateSeed()
-        {
-            using (RandomNumberGenerator rng = RandomNumberGenerator.Create())
-            {
-                byte[] rand = new byte[sizeof(ulong)];
-                rng.GetBytes(rand);
-
-                return BitConverter.ToUInt64(rand, 0);
-            }
-        }
-#endif
-
         public static int GetRandomizedOrdinalHashCode(this string value)
         {
 #if NETCOREAPP
@@ -43,13 +27,14 @@ namespace System
 
             ReadOnlySpan<char> charSpan = value.AsSpan();
             ReadOnlySpan<byte> byteSpan = MemoryMarshal.AsBytes(charSpan);
-            return Marvin.ComputeHash32(byteSpan, s_seed);
+            return Marvin.ComputeHash32(byteSpan, Marvin.DefaultSeed);
 #endif
         }
 
         public static int GetRandomizedHashCode(this int value)
         {
-            return HashCode.Combine(value);
+            ReadOnlySpan<int> data = stackalloc int[1] { value };
+            return Marvin.ComputeHash32(MemoryMarshal.AsBytes(data), Marvin.DefaultSeed);
         }
     }
 }

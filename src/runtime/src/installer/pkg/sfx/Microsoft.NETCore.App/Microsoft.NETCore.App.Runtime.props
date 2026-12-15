@@ -156,7 +156,7 @@
   <Target Name="CreateDotVersionFile"
           DependsOnTargets="InitializeSourceControlInformationFromSourceControlManager"
           BeforeTargets="GetFilesToPublish"
-          Condition="'$(EnableSourceControlManagerQueries)' == 'true'">
+          Condition="'$(EnableSourceControlManagerQueries)' == 'true' or ('$(DotNetBuildFromSource)' == 'true' and '$(SourceRevisionId)' != '')">
     <ItemGroup>
       <_VersionFile Include="$(IntermediateOutputPath).version" TargetPath="shared/$(SharedFrameworkName)/$(Version)/" />
     </ItemGroup>
