@@ -294,10 +294,18 @@
   "candidates": {
     "dotnet": null,
     "runtime": null,
-    "aspnetcore": null,
+    "aspnetcore": {
+      "build": 49660329825,
+      "preview": 49661399856,
+      "inventory_sha256": "263cb66ee301eb1bc17c50f977b4dad00ff9c2637da5a7d913a2877167e20afb"
+    },
     "sdk": null,
     "installer": null,
     "NuGet.Client": null,
-    "diagnostics": null
+    "diagnostics": {
+      "build": 49660617400,
+      "preview": 49661074404,
+      "inventory_sha256": "0c9fab8aaebdd5cfc315491b8d95d5e4a83c529a5a24d0082b1cc9732b0cb875"
+    }
   }
 }
