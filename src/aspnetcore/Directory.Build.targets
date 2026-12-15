@@ -120,6 +120,14 @@
     <AssemblyVersion>$(AspNetCoreMajorMinorVersion).0.0</AssemblyVersion>
   </PropertyGroup>
 
+  <!-- These separately packaged assemblies shipped with this strong identity on all
+       target frameworks in the last upstream .NET 8 distribution. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Grpc.JsonTranscoding' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.JsonPatch' or
+      '$(MSBuildProjectName)' == 'Microsoft.AspNetCore.Mvc.NewtonsoftJson'">
+    <AssemblyVersion>8.0.34.0</AssemblyVersion>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- Do not update the Microsoft.AspNetCore.App KnownFrameworkReference item unless requested. -->
     <UpdateAspNetCoreKnownFramework>false</UpdateAspNetCoreKnownFramework>
