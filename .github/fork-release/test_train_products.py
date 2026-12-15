@@ -12,8 +12,8 @@ from train_products import sdk_baseline, train_product_version, verify_products
 
 
 class TrainProducts(unittest.TestCase):
-    runtime = '8.0.116'
-    sdk = '8.0.134-forever.116'
+    runtime = '8.0.1160'
+    sdk = '8.0.134-forever.1160'
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -86,8 +86,8 @@ class TrainProducts(unittest.TestCase):
                     verify_products('dotnet', [archive], self.source, self.runtime)
 
     def test_patch_bounds(self):
-        self.assertEqual(train_product_version('10.0.1'), '8.0.101')
-        self.assertEqual(train_product_version('10.0.99'), '8.0.199')
+        self.assertEqual(train_product_version('10.0.1'), '8.0.1010')
+        self.assertEqual(train_product_version('10.0.99'), '8.0.1990')
         for version in ('10.0.0', '10.0.100', '10.0.01', '10.0.-1', '9.0.16'):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 train_product_version(version)
@@ -130,10 +130,10 @@ class TrainProducts(unittest.TestCase):
             package.writestr('NuGet.Protocol.nuspec',manifest)
         out = self.root/'out'
         prepare(stage,out,'marius-bughiu/NuGet.Client','a'*40,'Forever','10.0.16')
-        with zipfile.ZipFile(out/'nuget-org/Forever.NuGet.Protocol.8.0.116.nupkg') as package:
+        with zipfile.ZipFile(out/'nuget-org/Forever.NuGet.Protocol.8.0.1160.nupkg') as package:
             _,_,meta,_,_=metadata(package)
             deps={d.get('id'):d.get('version') for d in meta.findall('.//{*}dependency')}
-            self.assertEqual(deps,{'Forever.System.Formats.Cbor':'[8.0.116]','Other.Library':'[1.2.0,2.0.0)'})
+            self.assertEqual(deps,{'Forever.System.Formats.Cbor':'[8.0.1160]','Other.Library':'[1.2.0,2.0.0)'})
 
     def test_sdk_internal_identity_and_source_baseline(self):
         self.source_version('VersionPrefix', '8.0.134')

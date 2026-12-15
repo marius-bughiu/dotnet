@@ -11,7 +11,7 @@ import train_publish as train
 
 class TrainPublication(unittest.TestCase):
     def test_partial_and_complete(self):
-        version, tag, plan_sha = "10.0.16", "forever-8.0.116", "a"*40
+        version, tag, plan_sha = "10.0.16", "forever-8.0.1160", "a"*40
         remote = {"info": None, "tag": None, "fail_upload": True, "uploads": 0}
         contents = {}
         created_notes = []

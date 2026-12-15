@@ -24,11 +24,16 @@ TRAIN_PACKAGES = {
 }
 
 
-def train_product_version(train):
-    match = re.fullmatch(r'10\.0\.([1-9][0-9]?)', train)
+def parse_train(train):
+    match = re.fullmatch(r'(10\.0\.([1-9][0-9]?))(?:-r([1-9]))?', train)
     if not match:
-        raise ValueError('Expected 10.0.P with P from 1 through 99. A new scheme is required at 100.')
-    return '8.0.' + str(100 + int(match[1]))
+        raise ValueError('Expected 10.0.P or 10.0.P-rN, with patch 1–99 and correction revision 1–9.')
+    return match[1], int(match[2]), int(match[3] or 0)
+
+
+def train_product_version(train):
+    _, patch, revision = parse_train(train)
+    return f'8.0.{1000 + 10 * patch + revision}'
 
 
 def source_properties(root, component, name):
