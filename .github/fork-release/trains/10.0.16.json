@@ -304,7 +304,11 @@
       "preview": 49662918291,
       "inventory_sha256": "82a460799089c632d2a25fbe7bb0790a4f9ab82087f2147682e1e93a30ad21ae"
     },
-    "installer": null,
+    "installer": {
+      "build": 49664527471,
+      "preview": 49666035014,
+      "inventory_sha256": "baaaed20c587286937e0f6636430e967ccf8be9764b31df5f3cb47f410600cf4"
+    },
     "NuGet.Client": {
       "build": 49660479900,
       "preview": 49661820829,
