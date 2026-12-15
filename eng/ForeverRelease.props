@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <ForeverRuntimeVersion>8.0.116</ForeverRuntimeVersion>
+    <ForeverSdkVersionSuffix>forever.116</ForeverSdkVersionSuffix>
+    <ForeverNuGetPackageVersion>6.8.2-forever.116</ForeverNuGetPackageVersion>
+  </PropertyGroup>
+</Project>

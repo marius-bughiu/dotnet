@@ -111,36 +111,29 @@ namespace System.Net.Security
                 _ => new SecurityStatusPal(SecurityStatusPalErrorCode.InternalError, new Interop.OpenSsl.SslException((int)errorCode))
             };
 
-        public static ChannelBinding? QueryContextChannelBinding(SafeDeleteSslContext securityContext, ChannelBindingKind attribute)
+        public static ChannelBinding? QueryContextChannelBinding(
+            SafeDeleteSslContext securityContext,
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
-            ChannelBinding? bindingHandle;
-
             if (attribute == ChannelBindingKind.Endpoint)
             {
-                bindingHandle = EndpointChannelBindingToken.Build(securityContext);
-
-                if (bindingHandle == null)
-                {
-                    throw Interop.OpenSsl.CreateSslException(SR.net_ssl_invalid_certificate);
-                }
-            }
-            else
-            {
-                bindingHandle = Interop.OpenSsl.QueryChannelBinding(
-                    (SafeSslHandle)securityContext,
-                    attribute);
+                // A valid certificate can have no defined RFC 5929 endpoint digest.
+                return EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
             }
 
-            return bindingHandle;
+            return Interop.OpenSsl.QueryChannelBinding((SafeSslHandle)securityContext, attribute);
         }
 
         public static SecurityStatusPal Renegotiate(
             ref SafeFreeCredentials? credentialsHandle,
             ref SafeDeleteSslContext context,
             SslAuthenticationOptions sslAuthenticationOptions,
-            out byte[]? outputBuffer)
+            out byte[]? outputBuffer,
+            out bool missingExtension)
         {
-            SecurityStatusPal status = Interop.OpenSsl.SslRenegotiate((SafeSslHandle)context, out _);
+            SecurityStatusPal status = Interop.OpenSsl.SslRenegotiate((SafeSslHandle)context, out missingExtension);
 
             outputBuffer = Array.Empty<byte>();
             if (status.ErrorCode != SecurityStatusPalErrorCode.OK)

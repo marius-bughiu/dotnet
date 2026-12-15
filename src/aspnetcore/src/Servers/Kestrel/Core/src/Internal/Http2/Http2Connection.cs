@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Internal;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http2.FlowControl;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure.PipeWriterHelpers;
 using Microsoft.Extensions.Logging;
 
 namespace Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http2;
@@ -105,6 +106,20 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
 
     // The following are the only fields that can be modified outside of the ProcessRequestsAsync loop.
     private readonly ConcurrentQueue<Http2Stream> _completedStreams = new ConcurrentQueue<Http2Stream>();
+    // Only the reset worker and the request loop need to keep a stream alive.
+    internal readonly object _streamLifetimeLock = new();
+    // Never hold this lock while obtaining a stream, scheduling output or aborting.
+    internal readonly object _resetDeadlineLock = new();
+    private int _abortQueued;
+    internal bool AbortQueued => Volatile.Read(ref _abortQueued) != 0;
+
+    internal sealed class TimeoutReset(long deadline)
+    {
+        public long Deadline { get; } = deadline;
+        public ConcurrentPipeWriter.FlushCheckpoint? Flush { get; set; }
+    }
+
+    private Dictionary<int, TimeoutReset>? _pendingReadTimeoutResets;
     private readonly StreamCloseAwaitable _streamCompletionAwaitable = new StreamCloseAwaitable();
     private int _gracefulCloseInitiator;
     private int _isClosed;
@@ -212,12 +227,123 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
         Abort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestHeadersTimeout));
     }
 
+    /// <summary>
+    /// Called from the global heartbeat loop
+    /// only when the aggregate connection read rate falls below the limit.
+    /// Reset only individually slow streams, not the connection.
+    /// </summary>
     public void HandleReadDataRateTimeout()
     {
-        Debug.Assert(Limits.MinRequestBodyDataRate != null);
+        var limiter = TimeoutControl.RequestBodyDataRateLimiter;
+        Debug.Assert(limiter is not null);
+        ProcessReadDataRateTimeouts(limiter.CollectTimedOutStreamIds);
+    }
 
-        Log.RequestBodyMinimumDataRateNotSatisfied(ConnectionId, null, Limits.MinRequestBodyDataRate.BytesPerSecond);
-        Abort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestBodyTimeout));
+    internal List<(int StreamId, TimeoutReset Reset)> CollectTimeoutResets(Func<IReadOnlyList<long>> collect)
+    {
+        // A reset can complete and its stream can be removed between selecting a slow
+        // read and dispatching its worker. Publish all deadlines while checkpoint
+        // registration and removal are excluded. Never acquire the stream lock here.
+        lock (_resetDeadlineLock)
+        {
+            var streamIds = collect();
+            var registered = new List<(int, TimeoutReset)>(streamIds.Count);
+            foreach (var streamId in streamIds)
+            {
+                Debug.Assert(streamId is > 0 and <= int.MaxValue);
+                if (RegisterTimeoutReset((int)streamId) is { } reset)
+                {
+                    registered.Add(((int)streamId, reset));
+                }
+            }
+
+            return registered;
+        }
+    }
+
+    internal void ProcessReadDataRateTimeouts(Func<IReadOnlyList<long>> collect)
+    {
+        foreach (var (streamId, reset) in CollectTimeoutResets(collect))
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(static state =>
+            {
+                try
+                {
+                    state.Connection.ResetTimedOutStream(state.StreamId, state.Reset);
+                }
+                catch (Exception ex)
+                {
+                    state.Connection.Log.RequestProcessingError(state.Connection.ConnectionId, ex);
+                    state.Connection.QueueAbort(new ConnectionAbortedException(CoreStrings.Http2ConnectionFaulted, ex));
+                }
+            }, (Connection: this, StreamId: streamId, Reset: reset), preferLocal: false);
+        }
+    }
+
+    internal TimeoutReset? RegisterTimeoutReset(int streamId)
+    {
+        var reset = new TimeoutReset(TimeProvider.GetTimestamp(Constants.RequestBodyDrainTimeout));
+        lock (_resetDeadlineLock)
+        {
+            _pendingReadTimeoutResets ??= new();
+            return _pendingReadTimeoutResets.TryAdd(streamId, reset) ? reset : null;
+        }
+    }
+
+    internal void TrackResetFlush(int streamId, ConcurrentPipeWriter.FlushCheckpoint flush)
+    {
+        lock (_resetDeadlineLock)
+        {
+            if (_pendingReadTimeoutResets is not null && _pendingReadTimeoutResets.TryGetValue(streamId, out var reset))
+            {
+                reset.Flush ??= flush;
+            }
+        }
+    }
+
+    internal void ResetTimedOutStream(int streamId, TimeoutReset reset)
+    {
+        // Keep the lookup and reset together so a pooled stream cannot change identity.
+        lock (_streamLifetimeLock)
+        {
+            if (_streams.TryGetValue(streamId, out var stream))
+            {
+                Debug.Assert(Limits.MinRequestBodyDataRate is not null);
+                Log.RequestBodyMinimumDataRateNotSatisfied(ConnectionId, stream.TraceIdentifier, Limits.MinRequestBodyDataRate.BytesPerSecond);
+                stream.ResetAndAbort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestBodyTimeout), Http2ErrorCode.INTERNAL_ERROR);
+            }
+
+            lock (_resetDeadlineLock)
+            {
+                reset.Flush ??= stream?.ResetFlush;
+                // Peer resets and connections closed without writing need no deadline.
+                // RemoveStream preserves a local reset if it won the race with this worker.
+                if (reset.Flush is null && _pendingReadTimeoutResets!.TryGetValue(streamId, out var current) && current == reset)
+                {
+                    _pendingReadTimeoutResets.Remove(streamId);
+                }
+            }
+        }
+    }
+
+    internal void QueueAbort(ConnectionAbortedException error)
+    {
+        if (Interlocked.Exchange(ref _abortQueued, 1) != 0)
+        {
+            return;
+        }
+
+        ThreadPool.UnsafeQueueUserWorkItem(static state =>
+        {
+            try
+            {
+                state.Connection.Abort(state.Error);
+            }
+            catch (Exception ex)
+            {
+                state.Connection.Log.RequestProcessingError(state.Connection.ConnectionId, ex);
+            }
+        }, (Connection: this, Error: error), preferLocal: false);
     }
 
     public void StopProcessingNextRequest(bool serverInitiated)
@@ -290,9 +416,7 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
                         {
                             Log.Http2StreamError(ConnectionId, ex);
                             // The client doesn't know this error is coming, allow draining additional frames for now.
-                            AbortStream(_incomingFrame.StreamId, new IOException(ex.Message, ex));
-
-                            await _frameWriter.WriteRstStreamAsync(ex.StreamId, ex.ErrorCode);
+                            await WriteStreamErrorAsync(ex.StreamId, new IOException(ex.Message, ex), ex.ErrorCode);
 
                             // Resume reading frames after aborting this HTTP/2 stream.
                             // This is important because additional frames could be
@@ -1168,7 +1292,10 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
         Debug.Assert(_currentHeadersStream != null);
 
         // The stream now exists and must be tracked and drained even if Http2StreamErrorException is thrown before dispatching to the application.
-        _streams[_incomingFrame.StreamId] = _currentHeadersStream;
+        lock (_streamLifetimeLock)
+        {
+            _streams[_incomingFrame.StreamId] = _currentHeadersStream;
+        }
         IncrementActiveClientStreamCount();
         _serverActiveStreamCount++;
 
@@ -1289,17 +1416,64 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
         }
     }
 
-    private void AbortStream(int streamId, IOException error)
+    internal ValueTask<FlushResult> WriteStreamErrorAsync(int streamId, IOException error, Http2ErrorCode errorCode)
     {
+        ConcurrentPipeWriter.FlushCheckpoint? directFlush = null;
         if (_streams.TryGetValue(streamId, out var stream))
         {
             stream.DecrementActiveClientStreamCount();
-            stream.Abort(error);
+            var candidate = new ConcurrentPipeWriter.FlushCheckpoint();
+            stream.Abort(error, candidate);
+
+            // Abort publishes the winning checkpoint under the stream's completion lock.
+            // A previous reset may already have flushed before the timeout was registered.
+            // Never attach that deadline to a later, independent protocol-error write.
+            if (stream.ResetFlush is { } winner)
+            {
+                TrackResetFlush(streamId, winner);
+                if (winner == candidate)
+                {
+                    directFlush = candidate;
+                }
+            }
+        }
+
+        return _frameWriter.WriteRstStreamAsync(streamId, errorCode, directFlush);
+    }
+
+    private bool HasExpiredReadTimeoutReset(long timestamp)
+    {
+        lock (_resetDeadlineLock)
+        {
+            if (_pendingReadTimeoutResets is null)
+            {
+                return false;
+            }
+
+            foreach (var (id, reset) in _pendingReadTimeoutResets)
+            {
+                if (reset.Flush is { Flushed: true })
+                {
+                    _pendingReadTimeoutResets.Remove(id);
+                }
+                else if (timestamp >= reset.Deadline)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
     void IRequestProcessor.Tick(long timestamp)
     {
+        if (HasExpiredReadTimeoutReset(timestamp))
+        {
+            QueueAbort(new ConnectionAbortedException(CoreStrings.BadRequest_RequestBodyTimeout));
+            return;
+        }
+
         Input.CancelPendingRead();
         // We count EYCs over a window of a given length to avoid flagging short-lived bursts.
         // At the end of each window, reset the count.
@@ -1360,7 +1534,15 @@ internal sealed partial class Http2Connection : IHttp2StreamLifetimeHandler, IHt
 
     private void RemoveStream(Http2Stream stream)
     {
-        _streams.Remove(stream.StreamId);
+        lock (_streamLifetimeLock)
+        {
+            if (stream.ResetFlush is { } flush)
+            {
+                TrackResetFlush(stream.StreamId, flush);
+            }
+
+            _streams.Remove(stream.StreamId);
+        }
 
         if (stream.CanReuse && StreamPool.Count < MaxStreamPoolSize)
         {

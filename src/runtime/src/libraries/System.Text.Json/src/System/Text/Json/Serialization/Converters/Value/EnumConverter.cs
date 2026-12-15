@@ -39,6 +39,7 @@ namespace System.Text.Json.Serialization.Converters
         // This is used to prevent flooding the cache due to exponential bitwise combinations of flags.
         // Since multiple threads can add to the cache, a few more values might be added.
         private const int NameCacheSizeSoftLimit = 64;
+        private const int NameCacheMaxStringLength = 1024;
 
         public override bool CanConvert(Type type)
         {
@@ -425,7 +426,7 @@ namespace System.Text.Json.Serialization.Converters
 
                 value = (T)Enum.ToObject(typeof(T), result);
 
-                if (success && _nameCacheForReading.Count < NameCacheSizeSoftLimit)
+                if (success && enumString.Length <= NameCacheMaxStringLength && _nameCacheForReading.Count < NameCacheSizeSoftLimit)
                 {
                     _nameCacheForReading[enumString] = value;
                 }

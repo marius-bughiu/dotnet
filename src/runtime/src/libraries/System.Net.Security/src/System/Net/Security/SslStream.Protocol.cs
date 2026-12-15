@@ -69,15 +69,57 @@ namespace System.Net.Security
             }
         }
 
+        // A server can be configured with a certificate even when the negotiated
+        // suite uses anonymous key exchange and sends no certificate.
+        private static bool IsAnonymousCipherSuite(TlsCipherSuite suite) =>
+            suite is TlsCipherSuite.TLS_DH_anon_EXPORT_WITH_RC4_40_MD5 or
+                TlsCipherSuite.TLS_DH_anon_WITH_RC4_128_MD5 or
+                TlsCipherSuite.TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_DES_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_3DES_EDE_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_128_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_256_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_128_CBC_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_256_CBC_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_SEED_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_128_GCM_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_AES_256_GCM_SHA384 or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA256 or
+                TlsCipherSuite.TLS_ECDH_anon_WITH_NULL_SHA or
+                TlsCipherSuite.TLS_ECDH_anon_WITH_RC4_128_SHA or
+                TlsCipherSuite.TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA or
+                TlsCipherSuite.TLS_ECDH_anon_WITH_AES_128_CBC_SHA or
+                TlsCipherSuite.TLS_ECDH_anon_WITH_AES_256_CBC_SHA or
+                TlsCipherSuite.TLS_DH_anon_WITH_ARIA_128_CBC_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_ARIA_256_CBC_SHA384 or
+                TlsCipherSuite.TLS_DH_anon_WITH_ARIA_128_GCM_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_ARIA_256_GCM_SHA384 or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_128_GCM_SHA256 or
+                TlsCipherSuite.TLS_DH_anon_WITH_CAMELLIA_256_GCM_SHA384;
+
         internal ChannelBinding? GetChannelBinding(ChannelBindingKind kind)
         {
-            ChannelBinding? result = null;
-            if (_securityContext != null)
+            // DecryptData starts peer renegotiation under this lock. Do not let the
+            // certificate change between the eligibility check and the native query.
+            lock (_handshakeLock)
             {
-                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
-            }
+                if (_securityContext is null ||
+                    (kind == ChannelBindingKind.Endpoint &&
+                     (!IsAuthenticated || _isRenego || _handshakeWaiter is not null ||
+                      IsAnonymousCipherSuite(_connectionInfo.TlsCipherSuite))))
+                {
+                    return null;
+                }
 
-            return result;
+                bool isServer = IsServer;
+                ReadOnlyMemory<byte> encoded = _sslAuthenticationOptions.CertificateContext?.TargetCertificateData ?? default;
+                using X509Certificate2? serverCertificate = isServer && kind == ChannelBindingKind.Endpoint && !encoded.IsEmpty ?
+                    new X509Certificate2(encoded.Span) : null;
+                return SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
+            }
         }
 
         internal int MaxDataSize
@@ -912,7 +954,7 @@ namespace System.Net.Security
             return status;
         }
 
-        internal SecurityStatusPal Renegotiate(out byte[]? output)
+        internal SecurityStatusPal Renegotiate(out byte[]? output, out bool missingExtension)
         {
             Debug.Assert(_securityContext != null);
 
@@ -920,7 +962,8 @@ namespace System.Net.Security
                                       ref _credentialsHandle!,
                                       ref _securityContext,
                                       _sslAuthenticationOptions,
-                                      out output);
+                                      out output,
+                                      out missingExtension);
         }
 
         /*++

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +22,231 @@ public class NewtonsoftJsonInputFormatterTest : JsonInputFormatterTestBase
 {
     private readonly ObjectPoolProvider _objectPoolProvider = new DefaultObjectPoolProvider();
     private readonly JsonSerializerSettings _serializerSettings = new JsonSerializerSettings();
+
+    [Fact]
+    public async Task ReadAsync_RecordsTheLimitMarkerWhenTheBudgetIsLowered()
+    {
+        var settings = new JsonSerializerSettings();
+        settings.Converters.Add(new FailingIntConverter(new FormatException()));
+        var formatter = CreateFormatter(settings);
+        var context = CreateInputFormatterContext(typeof(int), GetHttpContext(Encoding.UTF8.GetBytes("42")));
+        context.ModelState.AddModelError("earlier", "Earlier validation error.");
+        context.ModelState.MaxAllowedErrors = 1;
+        Assert.True(context.ModelState.HasReachedMaxErrors);
+        Assert.False(context.ModelState.ContainsKey(string.Empty));
+
+        var result = await formatter.ReadAsync(context);
+
+        Assert.True(result.HasError);
+        Assert.IsType<TooManyModelErrorsException>(Assert.Single(context.ModelState[string.Empty].Errors).Exception);
+        Assert.Equal("Earlier validation error.", Assert.Single(context.ModelState["earlier"].Errors).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(MetadataPropertyHandling.Default, false)]
+    [InlineData(MetadataPropertyHandling.Default, true)]
+    [InlineData(MetadataPropertyHandling.ReadAhead, false)]
+    [InlineData(MetadataPropertyHandling.ReadAhead, true)]
+    public async Task ReadAsync_StopsBeforeParentCanResumeAfterMvcExhaustsBudget(
+        MetadataPropertyHandling mode, bool applicationError)
+    {
+        // Use valid data and a controlled converter failure. A later property would
+        // normally call the same converter again.
+        Exception error = applicationError ? new InvalidOperationException("Application converter failed.") : new FormatException();
+        var converter = new CountingIntConverter(error);
+        var settings = new JsonSerializerSettings { MetadataPropertyHandling = mode };
+        settings.Converters.Add(converter);
+        var formatter = CreateFormatter(settings);
+        var http = GetHttpContext(Encoding.UTF8.GetBytes("""{"Item":{"Quantity":1},"Total":2}"""));
+        var context = CreateInputFormatterContext(typeof(OrderWithErrorHandler), http);
+        context.ModelState.MaxAllowedErrors = 1;
+        context.ModelState.AddModelError("previous", "Existing validation error");
+        Assert.True(context.ModelState.HasReachedMaxErrors);
+
+        if (applicationError)
+        {
+            var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => formatter.ReadAsync(context));
+            Assert.Same(error, actual);
+        }
+        else
+        {
+            var result = await formatter.ReadAsync(context);
+            Assert.True(result.HasError);
+        }
+
+        Assert.Equal(1, converter.Calls);
+        Assert.False(error.Data.Contains("HandledByParent"));
+        Assert.Equal(mode == MetadataPropertyHandling.ReadAhead, error.Data["Reader"] is Newtonsoft.Json.Linq.JTokenReader);
+    }
+
+    private sealed class OrderWithErrorHandler
+    {
+        public OrderItem Item { get; set; }
+        public int Total { get; set; }
+
+        [OnError]
+        internal void HandleError(System.Runtime.Serialization.StreamingContext context, ErrorContext error)
+        {
+            error.Error.Data["HandledByParent"] = true;
+            error.Handled = true;
+        }
+    }
+
+    private sealed class OrderItem
+    {
+        public int Quantity { get; set; }
+        public int Total { get; set; }
+    }
+
+    [Theory]
+    [InlineData(MetadataPropertyHandling.Default)]
+    [InlineData(MetadataPropertyHandling.ReadAhead)]
+    public async Task ReadAsync_StopsOnTheErrorThatConsumesTheReservedSlot(MetadataPropertyHandling mode)
+    {
+        var converter = new CountingIntConverter(new FormatException());
+        var settings = new JsonSerializerSettings { MetadataPropertyHandling = mode };
+        settings.Converters.Add(converter);
+        var formatter = CreateFormatter(settings);
+        var http = GetHttpContext(Encoding.UTF8.GetBytes("""{"Quantity":1,"Total":2}"""));
+        var context = CreateInputFormatterContext(typeof(OrderItem), http);
+        context.ModelState.MaxAllowedErrors = 1;
+        Assert.False(context.ModelState.HasReachedMaxErrors);
+
+        var result = await formatter.ReadAsync(context);
+
+        Assert.True(result.HasError);
+        Assert.Equal(1, converter.Calls);
+        Assert.Equal(1, context.ModelState.ErrorCount);
+        Assert.IsType<TooManyModelErrorsException>(Assert.Single(context.ModelState[string.Empty].Errors).Exception);
+    }
+
+    private sealed class CountingIntConverter(Exception error) : JsonConverter<int>
+    {
+        public int Calls { get; private set; }
+
+        public override int ReadJson(JsonReader reader, Type objectType, int existingValue, bool hasExistingValue, JsonSerializer serializer)
+        {
+            if (++Calls == 1)
+            {
+                error.Data["Reader"] = reader;
+                throw error;
+            }
+
+            return Convert.ToInt32(reader.Value, CultureInfo.InvariantCulture);
+        }
+
+        public override void WriteJson(JsonWriter writer, int value, JsonSerializer serializer)
+            => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(MetadataPropertyHandling.Default)]
+    [InlineData(MetadataPropertyHandling.ReadAhead)]
+    public async Task ReadAsync_PreservesAnEarlierApplicationErrorAtTheLimit(MetadataPropertyHandling mode)
+    {
+        var error = new InvalidOperationException("Application converter failed.");
+        var converter = new SequentialErrorConverter(error);
+        var settings = new JsonSerializerSettings { MetadataPropertyHandling = mode };
+        settings.Converters.Add(converter);
+        var formatter = CreateFormatter(settings);
+        var context = CreateInputFormatterContext(typeof(int[]), GetHttpContext(Encoding.UTF8.GetBytes("[1,2]")));
+        context.ModelState.MaxAllowedErrors = 2;
+
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => formatter.ReadAsync(context));
+
+        Assert.Same(error, actual);
+        Assert.Equal(2, converter.Calls);
+    }
+
+    private sealed class SequentialErrorConverter(Exception firstError) : JsonConverter<int>
+    {
+        public int Calls { get; private set; }
+
+        public override int ReadJson(JsonReader reader, Type objectType, int existingValue, bool hasExistingValue, JsonSerializer serializer)
+            => throw (++Calls == 1 ? firstError : new FormatException());
+
+        public override void WriteJson(JsonWriter writer, int value, JsonSerializer serializer)
+            => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task ReadAsync_RespectsAnExistingModelStateErrorLimit()
+    {
+        var errors = new HashSet<Exception>();
+        var settings = new JsonSerializerSettings { Error = (_, e) => errors.Add(e.ErrorContext.Error) };
+        var formatter = CreateFormatter(settings);
+        var httpContext = GetHttpContext(Encoding.UTF8.GetBytes("""["red","blue","green"]"""));
+        var context = CreateInputFormatterContext(typeof(List<int>), httpContext);
+        context.ModelState.MaxAllowedErrors = 2;
+        Assert.True(context.ModelState.TryAddModelError("previous", "Existing validation error"));
+
+        var result = await formatter.ReadAsync(context);
+
+        Assert.True(result.HasError);
+        Assert.Equal("Existing validation error", Assert.Single(context.ModelState["previous"].Errors).ErrorMessage);
+        Assert.IsType<TooManyModelErrorsException>(Assert.Single(context.ModelState[string.Empty].Errors).Exception);
+        Assert.Single(errors);
+    }
+
+    [Fact]
+    public async Task ReadAsync_RecordsAnErrorWhenTheBudgetIsZero()
+    {
+        var formatter = CreateFormatter();
+        var context = CreateInputFormatterContext(typeof(int?), GetHttpContext(Encoding.UTF8.GetBytes("\"blue\"")));
+        context.ModelState.MaxAllowedErrors = 0;
+
+        var result = await formatter.ReadAsync(context);
+
+        Assert.True(result.HasError);
+        Assert.False(context.ModelState.IsValid);
+        Assert.IsType<TooManyModelErrorsException>(Assert.Single(context.ModelState[string.Empty].Errors).Exception);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadAsync_HandlesConversionExceptionsWithAnExhaustedBudget(bool overflow)
+    {
+        Exception error = overflow ? new OverflowException() : new FormatException();
+        var (formatter, context) = CreateExhaustedContext(error);
+
+        var result = await formatter.ReadAsync(context);
+
+        Assert.True(result.HasError);
+        Assert.IsType<TooManyModelErrorsException>(Assert.Single(context.ModelState[string.Empty].Errors).Exception);
+    }
+
+    [Fact]
+    public async Task ReadAsync_PropagatesApplicationExceptionsWithAnExhaustedBudget()
+    {
+        var error = new InvalidOperationException("Application converter failed.");
+        var (formatter, context) = CreateExhaustedContext(error);
+
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => formatter.ReadAsync(context));
+
+        Assert.Same(error, actual);
+    }
+
+    private (NewtonsoftJsonInputFormatter Formatter, InputFormatterContext Context) CreateExhaustedContext(Exception error)
+    {
+        var settings = new JsonSerializerSettings();
+        settings.Converters.Add(new FailingIntConverter(error));
+        var formatter = CreateFormatter(settings);
+        var context = CreateInputFormatterContext(typeof(int), GetHttpContext(Encoding.UTF8.GetBytes("42")));
+        context.ModelState.MaxAllowedErrors = 1;
+        context.ModelState.AddModelError("earlier", "Earlier validation error.");
+        Assert.True(context.ModelState.HasReachedMaxErrors);
+        return (formatter, context);
+    }
+
+    private sealed class FailingIntConverter(Exception error) : JsonConverter<int>
+    {
+        public override int ReadJson(JsonReader reader, Type objectType, int existingValue, bool hasExistingValue, JsonSerializer serializer)
+            => throw error;
+
+        public override void WriteJson(JsonWriter writer, int value, JsonSerializer serializer)
+            => throw new NotSupportedException();
+    }
 
     [Fact]
     public async Task Constructor_BuffersRequestBody_UsingDefaultOptions()

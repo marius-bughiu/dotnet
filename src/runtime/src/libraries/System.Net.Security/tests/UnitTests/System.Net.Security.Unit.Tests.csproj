@@ -27,6 +27,8 @@
     <Compile Include="TlsAlertsMatchWindowsInterop.cs" />
     <Compile Include="MD4Tests.cs" />
     <Compile Include="NegotiateAuthenticationTests.cs" />
+    <PackageReference Include="Kerberos.NET" Version="4.5.178" />
+    <Compile Include="$(CommonPath)System\Net\Security\KerberosPacLogonInfo.cs" Link="ProductionCode\KerberosPacLogonInfo.cs" />
     <!-- Fakes -->
     <Compile Include="Fakes\FakeSslStream.Implementation.cs" />
     <Compile Include="Fakes\FakeAuthenticatedStream.cs" />

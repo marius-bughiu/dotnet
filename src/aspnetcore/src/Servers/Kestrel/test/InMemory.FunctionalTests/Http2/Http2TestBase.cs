@@ -27,6 +27,7 @@ using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Moq;
 using Xunit.Abstractions;
+using RequestProtocol = Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol;
 
 namespace Microsoft.AspNetCore.Server.Kestrel.Core.Tests;
 
@@ -132,6 +133,7 @@ public class Http2TestBase : TestApplicationErrorLoggerLoggedTest, IDisposable, 
     protected readonly RequestFields _receivedRequestFields = new RequestFields();
     protected readonly HashSet<int> _abortedStreamIds = new HashSet<int>();
     protected readonly object _abortedStreamIdsLock = new object();
+    protected readonly TaskCompletionSource _transportAbortObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     protected readonly TaskCompletionSource _closingStateReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     protected readonly TaskCompletionSource _closedStateReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -164,12 +166,13 @@ public class Http2TestBase : TestApplicationErrorLoggerLoggedTest, IDisposable, 
         _hpackDecoder = new HPackDecoder((int)_clientSettings.HeaderTableSize, MaxRequestHeaderFieldSize);
         _hpackEncoder = new DynamicHPackEncoder();
 
-        _timeoutControl = new TimeoutControl(_mockTimeoutHandler.Object, _timeProvider);
+        _timeoutControl = new TimeoutControl(_mockTimeoutHandler.Object, _timeProvider, new StreamRequestBodyDataRateLimiter());
         _mockTimeoutControl = new Mock<MockTimeoutControlBase>(_timeoutControl) { CallBase = true };
         _timeoutControl.Debugger = Mock.Of<IDebugger>();
 
         _mockConnectionContext.Setup(c => c.Abort(It.IsAny<ConnectionAbortedException>())).Callback<ConnectionAbortedException>(ex =>
         {
+            _transportAbortObserved.TrySetResult();
             // Emulate transport abort so the _connectionTask completes.
             Task.Run(() =>
         {
@@ -1432,6 +1435,8 @@ public class Http2TestBase : TestApplicationErrorLoggerLoggedTest, IDisposable, 
             _realTimeoutControl = realTimeoutControl;
         }
 
+        public IRequestBodyDataRateLimiter RequestBodyDataRateLimiter => _realTimeoutControl.RequestBodyDataRateLimiter;
+
         public virtual TimeoutReason TimerReason => _realTimeoutControl.TimerReason;
 
         public virtual void SetTimeout(TimeSpan timeout, TimeoutReason timeoutReason)
@@ -1454,29 +1459,29 @@ public class Http2TestBase : TestApplicationErrorLoggerLoggedTest, IDisposable, 
             _realTimeoutControl.InitializeHttp2(connectionInputFlowControl);
         }
 
-        public virtual void StartRequestBody(MinDataRate minRate)
+        public virtual void StartRequestBody(RequestProtocol context, MinDataRate minRate)
         {
-            _realTimeoutControl.StartRequestBody(minRate);
+            _realTimeoutControl.StartRequestBody(context, minRate);
         }
 
-        public virtual void StopTimingRead()
+        public virtual void StopTimingRead(RequestProtocol context)
         {
-            _realTimeoutControl.StopTimingRead();
+            _realTimeoutControl.StopTimingRead(context);
         }
 
-        public virtual void StartTimingRead()
+        public virtual void StartTimingRead(RequestProtocol context)
         {
-            _realTimeoutControl.StartTimingRead();
+            _realTimeoutControl.StartTimingRead(context);
         }
 
-        public virtual void StopRequestBody()
+        public virtual void StopRequestBody(RequestProtocol context)
         {
-            _realTimeoutControl.StopRequestBody();
+            _realTimeoutControl.StopRequestBody(context);
         }
 
-        public virtual void BytesRead(long count)
+        public virtual void BytesRead(RequestProtocol context, long count)
         {
-            _realTimeoutControl.BytesRead(count);
+            _realTimeoutControl.BytesRead(context, count);
         }
 
         public virtual void StartTimingWrite()

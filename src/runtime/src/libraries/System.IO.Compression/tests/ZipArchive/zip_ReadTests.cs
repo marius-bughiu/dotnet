@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -9,6 +11,130 @@ namespace System.IO.Compression.Tests
 {
     public class zip_ReadTests : ZipFileTestBase
     {
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties |
+            DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods |
+            DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        private static Type Zip64FieldType => Type.GetType("System.IO.Compression.Zip64ExtraField, System.IO.Compression", throwOnError: true)!;
+
+        private sealed class OutOfRangeFieldReader : BinaryReader
+        {
+            public OutOfRangeFieldReader() : base(new MemoryStream()) { }
+
+            public override long ReadInt64()
+            {
+                BaseStream.Position += sizeof(long);
+                return -1;
+            }
+        }
+
+        [Theory]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, true)]
+        public static void Zip64SingleField_RejectsAnUnrepresentableNumericValue(bool size, bool compressed, bool offset)
+        {
+            // Supply a typed result directly to each field reader. No archive bytes are needed.
+            using var reader = new OutOfRangeFieldReader();
+            object block = Activator.CreateInstance(Zip64FieldType)!;
+            MethodInfo read = Zip64FieldType.GetMethod("ReadFields", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var failure = Assert.Throws<TargetInvocationException>(() =>
+                read.Invoke(block, new object[] { reader, (ushort)sizeof(long), size, compressed, offset, false }));
+            Assert.IsType<InvalidDataException>(failure.InnerException);
+        }
+
+        [Theory]
+        [InlineData(true, false, false, "UncompressedSize")]
+        [InlineData(false, true, false, "CompressedSize")]
+        [InlineData(false, false, true, "LocalHeaderOffset")]
+        public static void Zip64SingleField_ReadsOrdinaryValue(bool size, bool compressed, bool offset, string property)
+        {
+            using var storage = new MemoryStream();
+            using (var writer = new BinaryWriter(storage, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write((ushort)1); // ZIP64 extended information.
+                writer.Write((ushort)sizeof(long));
+                writer.Write(42L);
+            }
+
+            storage.Position = 0;
+            Type type = Zip64FieldType;
+            object block = type.GetMethod("GetJustZip64Block")!.Invoke(null, new object[] { storage, size, compressed, offset, false })!;
+            Assert.Equal(42L, (long)type.GetProperty(property)!.GetValue(block)!);
+        }
+
+        [Theory]
+        [InlineData(true, true, true, true)]
+        [InlineData(false, true, false, true)]
+        [InlineData(true, false, true, false)]
+        [InlineData(false, false, false, true)]
+        public static void Zip64ExtendedFields_ReadOnlyTheRequestedValues(bool size, bool compressed, bool offset, bool disk)
+        {
+            using var storage = new MemoryStream();
+            using (var writer = new BinaryWriter(storage, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write((ushort)1); // ZIP64 extended information.
+                writer.Write((ushort)(3 * sizeof(long) + sizeof(uint)));
+                writer.Write(42L);
+                writer.Write(23L);
+                writer.Write(17L);
+                writer.Write(70_000u);
+            }
+
+            storage.Position = 0;
+            Type type = Zip64FieldType;
+            object block = type.GetMethod("GetJustZip64Block")!.Invoke(null, new object[] { storage, size, compressed, offset, disk })!;
+            Assert.Equal(size ? (long?)42 : null, (long?)type.GetProperty("UncompressedSize")!.GetValue(block));
+            Assert.Equal(compressed ? (long?)23 : null, (long?)type.GetProperty("CompressedSize")!.GetValue(block));
+            Assert.Equal(offset ? (long?)17 : null, (long?)type.GetProperty("LocalHeaderOffset")!.GetValue(block));
+            Assert.Equal(disk ? (uint?)70_000 : null, (uint?)type.GetProperty("StartDiskNumber")!.GetValue(block));
+        }
+
+        [Theory]
+        [InlineData(0, 5L, 7L, 5L)]
+        [InlineData(0, 7L, 5L, 5L)]
+        [InlineData(0, 7L, 0L, 0L)]
+        [InlineData(8, 7L, 5L, 7L)]
+        public static void CompressedDataLength_RespectsCompressionMethod(int method, long compressed, long uncompressed, long expected)
+        {
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic;
+            Type methodType = typeof(ZipArchiveEntry).GetNestedType("CompressionMethodValues", Hidden)!;
+            var open = typeof(ZipArchiveEntry).GetMethod("OpenCompressedDataStream", Hidden | System.Reflection.BindingFlags.Static)!;
+            using var storage = new MemoryStream(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 });
+            using var stream = (Stream)open.Invoke(null, new object[] { storage, 1L, Enum.ToObject(methodType, method), compressed, uncompressed })!;
+            using var result = new MemoryStream();
+            stream.CopyTo(result);
+            Assert.Equal(expected, result.Length);
+            Assert.Equal(storage.ToArray().AsSpan(1, (int)expected).ToArray(), result.ToArray());
+            Assert.Equal(-1, stream.ReadByte());
+        }
+
+        [Theory]
+        [InlineData(0, ZipArchiveMode.Read)]
+        [InlineData(5, ZipArchiveMode.Read)]
+        [InlineData(0, ZipArchiveMode.Update)]
+        [InlineData(5, ZipArchiveMode.Update)]
+        public static void StoredEntry_StopsAtDeclaredLength(int size, ZipArchiveMode mode)
+        {
+            using var storage = new MemoryStream();
+            byte[] data = new byte[size];
+            using (var writer = new ZipArchive(storage, ZipArchiveMode.Create, leaveOpen: true))
+            using (Stream contents = writer.CreateEntry("entry", CompressionLevel.NoCompression).Open())
+            {
+                contents.Write(data, 0, data.Length);
+            }
+
+            storage.Position = 0;
+            using var reader = new ZipArchive(storage, mode);
+            ZipArchiveEntry entry = reader.GetEntry("entry")!;
+            long declaredLength = entry.Length;
+            using Stream source = entry.Open();
+            using var result = new MemoryStream();
+            source.CopyTo(result);
+            Assert.Equal(declaredLength, result.Length);
+            Assert.Equal(data, result.ToArray());
+            Assert.Equal(-1, source.ReadByte());
+        }
+
         [Theory]
         [InlineData("normal.zip", "normal")]
         [InlineData("fake64.zip", "small")]

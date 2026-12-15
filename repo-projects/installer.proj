@@ -19,6 +19,7 @@
     <RuntimeArg>--runtime-id $(OverrideTargetRid)</RuntimeArg>
 
     <BuildCommandArgs>$(StandardSourceBuildArgs)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:VersionSuffix=$(ForeverSdkVersionSuffix)</BuildCommandArgs>
     <BuildCommandArgs>$(BuildCommandArgs) $(RuntimeArg)</BuildCommandArgs>
 
     <!--

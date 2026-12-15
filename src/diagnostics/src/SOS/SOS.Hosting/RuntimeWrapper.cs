@@ -195,17 +195,26 @@ namespace SOS.Hosting
             IntPtr self,
             string runtimeModuleDirectory)
         {
+            if (runtimeModuleDirectory is not null && !PathUtilities.IsSafeAbsoluteLocalPath(runtimeModuleDirectory))
+            {
+                Trace.TraceError($"Ignoring non-local runtime module directory: {runtimeModuleDirectory}");
+                return;
+            }
             _runtime.RuntimeModuleDirectory = runtimeModuleDirectory;
         }
 
         private string GetRuntimeDirectory(
             IntPtr self)
         {
-            if (_runtime.RuntimeModuleDirectory is not null)
+            if (PathUtilities.IsSafeAbsoluteLocalPath(_runtime.RuntimeModuleDirectory))
             {
                 return _runtime.RuntimeModuleDirectory;
             }
-            return Path.GetDirectoryName(_runtime.RuntimeModule.FileName);
+            if (PathUtilities.IsSafeAbsoluteLocalPath(_runtime.RuntimeModule.FileName))
+            {
+                return Path.GetDirectoryName(_runtime.RuntimeModule.FileName);
+            }
+            return null;
         }
 
         private int GetClrDataProcess(
@@ -338,7 +347,7 @@ namespace SOS.Hosting
         {
             string dbiFilePath = _runtime.GetDbiFilePath();
             string dacFilePath = _runtime.GetDacFilePath();
-            if (dbiFilePath == null || dacFilePath == null)
+            if (!PathUtilities.IsSafeAbsoluteLocalPath(dbiFilePath) || !PathUtilities.IsSafeAbsoluteLocalPath(dacFilePath))
             {
                 Trace.TraceError($"Could not find matching DBI {dbiFilePath ?? ""} or DAC {dacFilePath ?? ""} for this runtime: {_runtime.RuntimeModule.FileName}");
                 return IntPtr.Zero;
@@ -469,7 +478,7 @@ namespace SOS.Hosting
             if (_dacHandle == IntPtr.Zero)
             {
                 string dacFilePath = _runtime.GetDacFilePath();
-                if (dacFilePath == null)
+                if (!PathUtilities.IsSafeAbsoluteLocalPath(dacFilePath))
                 {
                     Trace.TraceError($"Could not find matching DAC {dacFilePath ?? ""} for this runtime: {_runtime.RuntimeModule.FileName}");
                     return IntPtr.Zero;

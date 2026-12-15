@@ -57,10 +57,8 @@ internal sealed class Http2MessageBody : MessageBody
 
     public override void AdvanceTo(SequencePosition consumed, SequencePosition examined)
     {
-        var newlyExaminedBytes = TrackConsumedAndExaminedBytes(_readResult, consumed, examined);
-
-        // Ensure we consume data from the RequestBodyPipe before sending WINDOW_UPDATES to the client.
-        _context.RequestBodyPipe.Reader.AdvanceTo(consumed, examined);
+        // Consume the request data before sending WINDOW_UPDATE frames.
+        var newlyExaminedBytes = TrackConsumedAndExaminedBytes(_readResult, consumed, examined, _context.RequestBodyPipe.Reader);
 
         // The HTTP/2 flow control window cannot be larger than 2^31-1 which limits bytesRead.
         _context.OnDataRead((int)newlyExaminedBytes);
@@ -74,7 +72,9 @@ internal sealed class Http2MessageBody : MessageBody
 
     public override bool TryRead(out ReadResult readResult)
     {
+        ThrowIfRequestReaderClosed();
         TryStartAsync();
+        ThrowIfRequestReaderClosed();
 
         var hasResult = _context.RequestBodyPipe.Reader.TryRead(out readResult);
 
@@ -96,39 +96,49 @@ internal sealed class Http2MessageBody : MessageBody
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public override async ValueTask<ReadResult> ReadAsync(CancellationToken cancellationToken = default)
     {
-        await TryStartAsync();
-
+        BeginRead();
         try
         {
-            var readAwaitable = _context.RequestBodyPipe.Reader.ReadAsync(cancellationToken);
+            ThrowIfRequestReaderClosed();
+            await TryStartAsync();
+            ThrowIfRequestReaderClosed();
 
-            _readResult = await StartTimingReadAsync(readAwaitable, cancellationToken);
+            long bytesRead = 0;
+            try
+            {
+                var readAwaitable = _context.RequestBodyPipe.Reader.ReadAsync(cancellationToken);
+
+                _readResult = await StartTimingReadAsync(readAwaitable, cancellationToken);
+                ThrowIfRequestReaderClosed();
+                bytesRead = _readResult.Buffer.Length;
+            }
+            catch (ConnectionAbortedException ex)
+            {
+                throw new TaskCanceledException("The request was aborted", ex);
+            }
+            finally
+            {
+                // A canceled pending read must stop its timer before the application retries.
+                StopTimingRead(bytesRead);
+            }
+
+            if (_readResult.IsCompleted)
+            {
+                TryStop();
+            }
+
+            return _readResult;
         }
-        catch (ConnectionAbortedException ex)
+        finally
         {
-            throw new TaskCanceledException("The request was aborted", ex);
+            EndRead();
         }
-
-        StopTimingRead(_readResult.Buffer.Length);
-
-        if (_readResult.IsCompleted)
-        {
-            TryStop();
-        }
-
-        return _readResult;
     }
 
     public override void Complete(Exception? exception)
     {
         _context.ReportApplicationError(exception);
-        _context.RequestBodyPipe.Reader.Complete();
-    }
-
-    public override ValueTask CompleteAsync(Exception? exception)
-    {
-        _context.ReportApplicationError(exception);
-        return _context.RequestBodyPipe.Reader.CompleteAsync();
+        CompleteReader(_context.RequestBodyPipe.Reader);
     }
 
     public override void CancelPendingRead()
@@ -143,7 +153,7 @@ internal sealed class Http2MessageBody : MessageBody
             return default;
         }
 
-        _context.RequestBodyPipe.Reader.Complete();
+        CompleteReader(_context.RequestBodyPipe.Reader);
 
         return default;
     }

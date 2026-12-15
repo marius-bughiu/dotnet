@@ -5,8 +5,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
+using System.Diagnostics.CodeAnalysis;
 
 namespace NuGet.Configuration
 {
@@ -32,6 +31,12 @@ namespace NuGet.Configuration
             }
         }
 
+        [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "SearchForPattern returns normalized lowercase patterns.")]
+        private static string NormalizePattern(string value)
+        {
+            return value.ToLowerInvariant().Trim();
+        }
+
         private void Add(string packageSourceKey, string packagePattern)
         {
             SearchNode currentNode = _root;
@@ -48,7 +53,7 @@ namespace NuGet.Configuration
             }
 
             packageSourceKey = packageSourceKey.Trim();
-            packagePattern = packagePattern.ToLower(CultureInfo.CurrentCulture).Trim();
+            packagePattern = NormalizePattern(packagePattern);
 
             for (int i = 0; i < packagePattern.Length; i++)
             {
@@ -56,9 +61,10 @@ namespace NuGet.Configuration
 
                 if (c == '*')
                 {
-                    // break here since seeing * means end of expression.
-                    currentNode.IsGlobbing = true;
-                    break;
+                    // An exact ID and a prefix can share this node but select different sources.
+                    currentNode.PrefixSources ??= new List<string>();
+                    currentNode.PrefixSources.Add(packageSourceKey);
+                    return;
                 }
 
                 if (!currentNode.Children.ContainsKey(c))
@@ -85,7 +91,14 @@ namespace NuGet.Configuration
         /// <returns>Found <see cref="PackageSourceMapping.Patterns"/> which satisfies the <paramref name="term"/>, or `null`.</returns>
         public string? SearchForPattern(string term)
         {
-            return SearchPatternByTerm(term);
+            string normalizedTerm = NormalizeSearchTerm(term);
+            var match = FindMatch(normalizedTerm, out int? prefixLength);
+            if (match == null)
+            {
+                return null;
+            }
+
+            return prefixLength.HasValue ? normalizedTerm.Substring(0, prefixLength.Value) + "*" : normalizedTerm;
         }
 
         /// <summary>
@@ -96,101 +109,47 @@ namespace NuGet.Configuration
         /// <exception cref="ArgumentException"> if <paramref name="term"/> is null, empty, or whitespace only.</exception>
         public IReadOnlyList<string> GetConfiguredPackageSources(string term)
         {
-            SearchNode? searchNodeResult = SearchNodeByTerm(term);
-            if (searchNodeResult is null || searchNodeResult.PackageSources is null)
-            {
-                return Array.Empty<string>();
-            }
-
-            return searchNodeResult.PackageSources;
+            return FindMatch(NormalizeSearchTerm(term), out _) ?? Array.Empty<string>();
         }
 
-        private SearchNode? SearchNodeByTerm(string term)
+        private static string NormalizeSearchTerm(string term)
         {
             if (string.IsNullOrWhiteSpace(term))
             {
                 throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
             }
 
-            term = term.ToLower(CultureInfo.CurrentCulture).Trim();
-
-            SearchNode currentNode = _root;
-            SearchNode? longestMatchingPrefixNode = null;
-
-            if (currentNode.IsGlobbing)
-            {
-                longestMatchingPrefixNode = currentNode;
-            }
-
-            int i = 0;
-
-            for (; i < term.Length; i++)
-            {
-                char c = term[i];
-
-                if (!currentNode.Children.ContainsKey(c))
-                {
-                    break;
-                }
-
-                currentNode = currentNode.Children[c];
-
-                if (currentNode.IsGlobbing)
-                {
-                    longestMatchingPrefixNode = currentNode;
-                }
-            }
-
-            if (i == term.Length && currentNode.PackageSources != null)
-            {
-                return currentNode;
-            }
-
-            return longestMatchingPrefixNode;
+            return NormalizePattern(term);
         }
 
-        private string? SearchPatternByTerm(string term)
+        private IReadOnlyList<string>? FindMatch(string term, out int? prefixLength)
         {
-            if (string.IsNullOrWhiteSpace(term))
-            {
-                throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
-            }
-
-            term = term.ToLower(CultureInfo.CurrentCulture).Trim();
-
-            StringBuilder sb = new StringBuilder();
             SearchNode currentNode = _root;
+            var prefixSources = _root.PrefixSources;
+            prefixLength = 0;
 
-            if (currentNode.IsGlobbing)
+            for (int i = 0; i < term.Length; i++)
             {
-                return "*";
-            }
-
-            int i = 0;
-
-            for (; i < term.Length; i++)
-            {
-                char c = term[i];
-
-                if (!currentNode.Children.ContainsKey(c))
+                if (!currentNode.Children.TryGetValue(term[i], out var child))
                 {
-                    if (!currentNode.IsGlobbing)
-                    {
-                        return null;
-                    }
-                    break;
+                    return prefixSources;
                 }
 
-                currentNode = currentNode.Children[c];
-
-                sb.Append(c);
+                currentNode = child;
+                if (currentNode.PrefixSources != null)
+                {
+                    prefixSources = currentNode.PrefixSources;
+                    prefixLength = i + 1;
+                }
             }
-            if (currentNode.IsGlobbing)
+
+            if (currentNode.PackageSources != null)
             {
-                sb.Append('*');
+                prefixLength = null;
+                return currentNode.PackageSources;
             }
 
-            return sb.ToString();
+            return prefixSources;
         }
     }
 }

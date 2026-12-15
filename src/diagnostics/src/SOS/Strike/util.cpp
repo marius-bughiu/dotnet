@@ -237,6 +237,140 @@ const WCHAR GetTargetDirectorySeparatorW()
 }
 
 #ifndef FEATURE_PAL
+static bool HasSafeWindowsComponents(const WCHAR* path)
+{
+    std::wstring prefix(path);
+    for (size_t start = 3; start < prefix.size();)
+    {
+        size_t end = prefix.find_first_of(L"\\/", start);
+        if (end == std::wstring::npos)
+        {
+            end = prefix.size();
+        }
+        if (end > start)
+        {
+            // Validate literal Win32 names and their attributes from the root outward.
+            if (prefix[end - 1] == L'.' || prefix[end - 1] == L' ' || prefix.find(L':', start) < end)
+            {
+                return false;
+            }
+            std::wstring component = prefix.substr(0, end);
+            DWORD attributes = ::GetFileAttributesW(component.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES)
+            {
+                DWORD error = ::GetLastError();
+                if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                {
+                    return false;
+                }
+            }
+            else if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            {
+                return false;
+            }
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
+static bool HasSafeWindowsComponents(const char* path)
+{
+    // Match the code page used by SOS's ANSI file and loader APIs.
+    int length = ::MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+    if (length <= 0)
+    {
+        return false;
+    }
+    std::wstring wide(length, L'\0');
+    return ::MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, path, -1, &wide[0], length) == length &&
+        HasSafeWindowsComponents(wide.c_str());
+}
+#endif
+
+template <typename T>
+static bool IsSafeAbsoluteLocalPathImpl(const T* path)
+{
+    if (path == nullptr || path[0] == '\0')
+    {
+        return false;
+    }
+
+    auto isDirectorySeparator = [](T character) { return character == '\\' || character == '/'; };
+    if (path[1] != '\0' && isDirectorySeparator(path[0]) && isDirectorySeparator(path[1]))
+    {
+        return false;
+    }
+
+#ifdef FEATURE_PAL
+    return path[0] == '/';
+#else
+    if (!((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) ||
+        path[1] != ':' || !isDirectorySeparator(path[2]))
+    {
+        return false;
+    }
+
+    WCHAR root[] = { static_cast<WCHAR>(path[0]), L':', L'\\', L'\0' };
+    UINT type = ::GetDriveTypeW(root);
+    return (type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_CDROM || type == DRIVE_RAMDISK) &&
+        HasSafeWindowsComponents(path);
+#endif
+}
+
+template <typename T>
+static const T* GetLastDirectorySeparatorImpl(const T* path)
+{
+    const T* lastSeparator = nullptr;
+    if (path != nullptr)
+    {
+        for (const T* current = path; *current != '\0'; current++)
+        {
+            if (*current == '\\' || *current == '/')
+            {
+                lastSeparator = current;
+            }
+        }
+    }
+    return lastSeparator;
+}
+
+bool IsRemoteOrDevicePath(const char* path)
+{
+    return path != nullptr &&
+        path[0] != '\0' &&
+        path[1] != '\0' &&
+        (path[0] == '\\' || path[0] == '/') &&
+        (path[1] == '\\' || path[1] == '/');
+}
+
+bool IsSafeAbsoluteLocalPath(const char* path)
+{
+    return IsSafeAbsoluteLocalPathImpl(path);
+}
+
+bool IsSafeAbsoluteLocalPath(const WCHAR* path)
+{
+    return IsSafeAbsoluteLocalPathImpl(path);
+}
+
+char* GetLastDirectorySeparator(char* path)
+{
+    return const_cast<char*>(GetLastDirectorySeparatorImpl(path));
+}
+
+const WCHAR* GetLastDirectorySeparator(const WCHAR* path)
+{
+    return GetLastDirectorySeparatorImpl(path);
+}
+
+const WCHAR* GetFileName(const WCHAR* path)
+{
+    const WCHAR* lastSeparator = GetLastDirectorySeparator(path);
+    return lastSeparator != nullptr ? lastSeparator + 1 : path;
+}
+
+#ifndef FEATURE_PAL
 
 // Check if a file exist
 BOOL FileExist (const char *filename)

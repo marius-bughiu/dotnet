@@ -89,6 +89,27 @@ public class CollectionModelBinderTest
         Assert.True(modelState.IsValid);
     }
 
+    [Fact]
+    public async Task BindModel_RepeatedExplicitIndexPreservesFirstOccurrenceOrder()
+    {
+        var values = new SimpleValueProvider
+        {
+            { "someName.index", new[] { "second", "second", "SECOND", "first" } },
+            { "someName[first]", "10" },
+            { "someName[second]", "20" },
+        };
+        var context = GetModelBindingContext(values, isReadOnly: false);
+        var binder = new CollectionModelBinder<int>(CreateIntBinder(), NullLoggerFactory.Instance);
+
+        await binder.BindModelAsync(context);
+
+        var collection = Assert.IsAssignableFrom<IList<int>>(context.Result.Model);
+        Assert.Equal(new[] { 20, 10 }, collection.ToArray());
+
+        var strategy = Assert.IsType<ExplicitIndexCollectionValidationStrategy>(context.ValidationState[collection].Strategy);
+        Assert.Equal(new[] { "second", "first" }, strategy.ElementKeys);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

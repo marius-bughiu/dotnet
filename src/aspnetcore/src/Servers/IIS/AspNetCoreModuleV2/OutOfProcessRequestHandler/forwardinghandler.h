@@ -1,5 +1,7 @@
 #pragma once
 
+#include "websocketclosestate.h"
+
 extern DWORD            g_OptionalWinHttpFlags;
 extern HINSTANCE        g_hOutOfProcessRHModule;
 extern HINSTANCE        g_hWinHttpModule;
@@ -40,11 +42,13 @@ public:
     );
 
     VOID
-    SetStatus(
-        FORWARDING_REQUEST_STATUS status
-    )
+    CompleteWebSocketRequest(HINTERNET& handle)
     {
-        m_RequestStatus = status;
+        m_webSocketClose.Complete(handle, [this](HINTERNET claimed)
+        {
+            m_RequestStatus = FORWARDER_DONE;
+            WinHttpCloseHandle(claimed);
+        });
     }
 
     static
@@ -202,7 +206,7 @@ private:
     // Use two bool variables to guard
     //
     volatile  BOOL                      m_fHttpHandleInClose;
-    volatile  BOOL                      m_fWebSocketHandleInClose;
+    WebSocketCloseState                 m_webSocketClose;
 
     PCSTR                               m_pszOriginalHostHeader;
     PCWSTR                              m_pszHeaders;

@@ -25,6 +25,19 @@ if (( ${#archives[@]} != 1 )); then
 fi
 
 archive="$(pwd)/${archives[0]}"
+if [[ -f eng/ForeverRelease.props ]]; then
+    read -r expected_runtime sdk_suffix expected_nuget < <(python3 - <<'PYTHON'
+import xml.etree.ElementTree as ET
+props = ET.parse('eng/ForeverRelease.props')
+print(*(props.findtext('.//' + tag) for tag in
+        ('ForeverRuntimeVersion', 'ForeverSdkVersionSuffix', 'ForeverNuGetPackageVersion')))
+PYTHON
+    )
+else
+    expected_runtime=''
+    sdk_suffix=''
+    expected_nuget=''
+fi
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 (
@@ -42,11 +55,49 @@ trap 'rm -rf -- "$scratch"' EXIT
     "$dotnet" --list-runtimes > runtimes.txt
     grep -Eq '^Microsoft\.NETCore\.App 8\.0\.' runtimes.txt
     grep -Eq '^Microsoft\.AspNetCore\.App 8\.0\.' runtimes.txt
+    if [[ -n "$expected_runtime" ]]; then
+        sdk_version=$("$dotnet" --version)
+        [[ "$sdk_version" == 8.0.134-"$sdk_suffix" ]]
+        grep -Fq "Microsoft.NETCore.App $expected_runtime " runtimes.txt
+        grep -Fq "Microsoft.AspNetCore.App $expected_runtime " runtimes.txt
+        for library in System.IO.Compression System.Net.Security System.Net.Sockets System.Text.Json; do
+            test -s "$DOTNET_ROOT/shared/Microsoft.NETCore.App/$expected_runtime/$library.dll"
+        done
+        for library in Microsoft.AspNetCore.Server.Kestrel.Core Microsoft.AspNetCore.SignalR.Core Microsoft.AspNetCore.Mvc.Core; do
+            test -s "$DOTNET_ROOT/shared/Microsoft.AspNetCore.App/$expected_runtime/$library.dll"
+        done
+        python3 - "$DOTNET_ROOT/sdk/$sdk_version" "$expected_nuget" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+sdk = Path(sys.argv[1])
+libraries = json.loads((sdk / 'dotnet.deps.json').read_text())['libraries']
+for name in ('NuGet.Configuration', 'NuGet.Protocol'):
+    assert (sdk / (name + '.dll')).stat().st_size
+    assert name + '/' + sys.argv[2] in libraries, (name, sys.argv[2])
+PYTHON
+    fi
     # Compile an app against the bundled targeting packs with no network restore.
     "$dotnet" new console -f net8.0 -o smoke --no-restore
     printf '%s\n' '<configuration><packageSources><clear /></packageSources></configuration>' > NuGet.Config
     "$dotnet" restore smoke --configfile "$scratch/NuGet.Config"
     "$dotnet" run --project smoke --no-restore
+
+    # Start an ordinary web application using the installed shared framework.
+    "$dotnet" new web -f net8.0 -o web --no-restore
+    cat > web/Program.cs <<'CSHARP'
+var builder = WebApplication.CreateBuilder(args);
+await using var app = builder.Build();
+app.Urls.Add("http://127.0.0.1:0");
+app.MapGet("/", () => "Forever CLR");
+await app.StartAsync();
+using var client = new HttpClient();
+if (await client.GetStringAsync(app.Urls.Single()) != "Forever CLR")
+    throw new InvalidOperationException("The installed ASP.NET Core framework returned an unexpected response.");
+await app.StopAsync();
+CSHARP
+    "$dotnet" restore web --configfile "$scratch/NuGet.Config"
+    "$dotnet" run --project web --no-restore --no-launch-profile
 )
 
 mkdir "$stage/files"

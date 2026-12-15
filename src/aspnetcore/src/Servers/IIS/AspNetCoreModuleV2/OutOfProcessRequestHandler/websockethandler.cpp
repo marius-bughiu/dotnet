@@ -44,7 +44,6 @@ WEBSOCKET_HANDLER::WEBSOCKET_HANDLER() :
     _dwOutstandingIo(0),
     _fCleanupInProgress(FALSE),
     _fIndicateCompletionToIis(FALSE),
-    _fHandleClosed(FALSE),
     _fReceivedCloseMsg(FALSE)
 {
     LOG_TRACE(L"WEBSOCKET_HANDLER::WEBSOCKET_HANDLER");
@@ -53,14 +52,18 @@ WEBSOCKET_HANDLER::WEBSOCKET_HANDLER() :
     InsertRequest();
 }
 
+WEBSOCKET_HANDLER::~WEBSOCKET_HANDLER()
+{
+    LOG_TRACE(L"WEBSOCKET_HANDLER::~WEBSOCKET_HANDLER");
+}
+
 VOID
 WEBSOCKET_HANDLER::Terminate(
     VOID
     )
 {
     LOG_TRACE(L"WEBSOCKET_HANDLER::Terminate");
-    if (!_fHandleClosed)
-    {
+
     RemoveRequest();
     _fCleanupInProgress = TRUE;
 
@@ -69,17 +72,16 @@ WEBSOCKET_HANDLER::Terminate(
         _pHttpContext->CancelIo();
         _pHttpContext = NULL;
     }
-    if (_hWebSocketRequest)
+    HINTERNET hWebSocketRequest = WebSocketCloseState::TakeHandle(_hWebSocketRequest);
+    if (hWebSocketRequest != nullptr)
     {
-        WinHttpCloseHandle(_hWebSocketRequest);
-        _hWebSocketRequest = NULL;
+        WinHttpCloseHandle(hWebSocketRequest);
     }
 
     _pWebSocketContext = NULL;
     DeleteCriticalSection(&_RequestLock);
 
     delete this;
-    }
 }
 
 //static
@@ -188,6 +190,8 @@ WEBSOCKET_HANDLER::DecrementOutstandingIo(
 {
     LONG dwOutstandingIo = InterlockedDecrement (&_dwOutstandingIo);
 
+    DBG_ASSERT(dwOutstandingIo >= 0);
+
     if (sm_pTraceLog)
     {
         WriteRefTraceLog(sm_pTraceLog, dwOutstandingIo, this);
@@ -220,15 +224,12 @@ WEBSOCKET_HANDLER::IndicateCompletionToIIS(
     // Make sure no pending IO as there is no IIS websocket cancelation,
     // any unexpected callback will lead to AV. Revisit it once CanelOutGoingIO works
     //
-    if (_hWebSocketRequest != NULL && _dwOutstandingIo == 0)
+    if (_dwOutstandingIo != 0)
     {
-        LOG_TRACE(L"WEBSOCKET_HANDLER::IndicateCompletionToIIS");
-
-        _pHandler->SetStatus(FORWARDER_DONE);
-        _fHandleClosed = TRUE;
-        WinHttpCloseHandle(_hWebSocketRequest);
-        _hWebSocketRequest = NULL;
+        return;
     }
+
+    _pHandler->CompleteWebSocketRequest(_hWebSocketRequest);
 }
 
 HRESULT
@@ -246,9 +247,9 @@ Routine Description:
 
     This routine is called after the 101 response was successfully sent to
     the client.
-    This routine get's a websocket handle to winhttp,
-    websocket handle to IIS's websocket context, and initiates IO
-    in these two endpoints.
+    This routine gets a websocket handle to winhttp,
+    websocket handle to IIS's websocket context. IO starts after the
+    forwarding handler has accounted for the new WinHTTP handle.
 
 
 --*/
@@ -332,25 +333,6 @@ Routine Description:
     //    }
     //}
 
-    //
-    // Initiate Read on IIS
-    //
-    hr = DoIisWebSocketReceive();
-    if (FAILED_LOG(hr))
-    {
-        goto Finished;
-    }
-
-    //
-    // Initiate Read on WinHttp
-    //
-
-    hr = DoWinHttpWebSocketReceive();
-    if (FAILED_LOG(hr))
-    {
-        goto Finished;
-    }
-
 Finished:
     LeaveCriticalSection(&_RequestLock);
 
@@ -360,6 +342,44 @@ Finished:
     }
 
     return hr;
+}
+
+// Returns VOID because startup failures must be handled here, not propagated
+// to the caller. Returning a failed HRESULT would enter the HTTP error path
+// and stop dispatching the WebSocket completions needed to drain pending I/O.
+VOID
+WEBSOCKET_HANDLER::Start(
+    VOID
+)
+{
+    HRESULT hr = S_OK;
+
+    // Keep inline completions from closing the handle before startup finishes.
+    IncrementOutstandingIo();
+    EnterCriticalSection(&_RequestLock);
+
+    hr = DoIisWebSocketReceive();
+    if (FAILED_LOG(hr))
+    {
+        Cleanup(ClientDisconnect);
+        goto Finished;
+    }
+
+    if (_fCleanupInProgress)
+    {
+        goto Finished;
+    }
+
+    hr = DoWinHttpWebSocketReceive();
+    if (FAILED_LOG(hr))
+    {
+        Cleanup(ServerDisconnect);
+        goto Finished;
+    }
+
+Finished:
+    LeaveCriticalSection(&_RequestLock);
+    DecrementOutstandingIo();
 }
 
 HRESULT
@@ -1076,6 +1096,9 @@ Arguments:
     BOOL    fLocked = FALSE;
     LOG_TRACEF(L"WEBSOCKET_HANDLER::Cleanup Initiated with reason %d", reason);
 
+    // Arm completion and finish cancellation before allowing the count to drain.
+    IncrementOutstandingIo();
+
     if (_fCleanupInProgress)
     {
         goto Finished;
@@ -1096,21 +1119,30 @@ Arguments:
     //
     // TODO:: Raise FREB event with cleanup reason.
     //
-    if (reason == ClientDisconnect || reason == ServerStateUnavailable)
+    if (_hWebSocketRequest != nullptr &&
+        (reason == ClientDisconnect || reason == ServerStateUnavailable))
     {
         //
         // Calling shutdown to notify the backend about disonnect
         //
-        WINHTTP_HELPER::sm_pfnWinHttpWebSocketShutdown(
+        IncrementOutstandingIo();
+        DWORD dwError = WINHTTP_HELPER::sm_pfnWinHttpWebSocketShutdown(
             _hWebSocketRequest,
             1011, // indicate that a server is terminating the connection because it encountered
                   // an unexpected condition that prevent it from fulfilling the request
             NULL, // Reason
-            0);   // length og Reason
+            0);   // length of reason
+
+        if (dwError != NO_ERROR && dwError != ERROR_IO_PENDING)
+        {
+            LOG_ERRORF(L"WEBSOCKET_HANDLER::Cleanup shutdown failed with %08x", HRESULT_FROM_WIN32(dwError));
+            DecrementOutstandingIo();
+        }
 
     }
 
-    if (reason == ServerDisconnect || reason == ServerStateUnavailable)
+    if (_pHttpContext != nullptr &&
+        (reason == ServerDisconnect || reason == ServerStateUnavailable))
     {
         _pHttpContext->CancelIo();
         //
@@ -1125,4 +1157,6 @@ Finished:
     {
         LeaveCriticalSection(&_RequestLock);
     }
+
+    DecrementOutstandingIo();
 }

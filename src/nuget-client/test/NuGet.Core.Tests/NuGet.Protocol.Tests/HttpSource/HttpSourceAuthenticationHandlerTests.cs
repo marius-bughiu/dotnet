@@ -61,8 +61,10 @@ namespace NuGet.Protocol.Tests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        [Fact]
-        public async Task SendAsync_WithAcquiredCredentialsOn401_RetriesRequest()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SendAsync_WithAcquiredCredentialsOn401_RetriesRequest(bool includeResponseRequest)
         {
             var packageSource = new PackageSource("http://package.source.test");
             var clientHandler = new HttpClientHandler();
@@ -78,13 +80,17 @@ namespace NuGet.Protocol.Tests
                         It.IsAny<CancellationToken>()))
                 .Returns(() => Task.FromResult<ICredentials>(new NetworkCredential()));
 
+            var responses = new Queue<HttpStatusCode>(new[] { HttpStatusCode.Unauthorized, HttpStatusCode.OK });
             var handler = new HttpSourceAuthenticationHandler(packageSource, clientHandler, credentialService)
             {
-                InnerHandler = GetLambdaMessageHandler(
-                    HttpStatusCode.Unauthorized, HttpStatusCode.OK)
+                InnerHandler = new LambdaMessageHandler(request => new HttpResponseMessage(responses.Dequeue())
+                {
+                    RequestMessage = includeResponseRequest ? request : null
+                })
             };
 
-            var response = await SendAsync(handler);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(packageSource.SourceUri, "/index.json"));
+            using var response = await SendAsync(handler, request);
 
             Assert.NotNull(response);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -157,7 +163,7 @@ namespace NuGet.Protocol.Tests
                 InnerHandler = GetLambdaMessageHandler(HttpStatusCode.Forbidden)
             };
 
-            var request = new HttpRequestMessage(HttpMethod.Get, "http://foo");
+            var request = new HttpRequestMessage(HttpMethod.Get, packageSource.SourceUri);
             request.SetConfiguration(new HttpRequestMessageConfiguration(promptOn403: false));
 
             // Act
@@ -686,7 +692,7 @@ namespace NuGet.Protocol.Tests
         {
             using (var client = new HttpClient(handler))
             {
-                return await client.SendAsync(request ?? new HttpRequestMessage(HttpMethod.Get, "http://foo"), cancellationToken);
+                return await client.SendAsync(request ?? new HttpRequestMessage(HttpMethod.Get, "http://package.source.test"), cancellationToken);
             }
         }
     }

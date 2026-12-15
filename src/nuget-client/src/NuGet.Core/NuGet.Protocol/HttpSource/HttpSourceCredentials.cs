@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Globalization;
 using System.Net;
 
 namespace NuGet.Protocol
@@ -11,9 +12,12 @@ namespace NuGet.Protocol
     /// be changed to work around HttpClientHandler not allowing Credentials to change.
     /// This class intentionally inherits from CredentialCache to support authentication on redirects.
     /// According to System.Net implementation any other ICredentials implementation is dropped for security reasons.
+    /// The source-scoped constructor restricts authentication to redirects within the source's origin.
     /// </summary>
     public class HttpSourceCredentials : CredentialCache, ICredentials
     {
+        private readonly Uri _sourceUri;
+
         public HttpSourceCredentials()
         {
             Credentials = null;
@@ -67,11 +71,82 @@ namespace NuGet.Protocol
             Credentials = credentials;
         }
 
+        internal HttpSourceCredentials(Uri sourceUri, ICredentials credentials)
+            : this(credentials)
+        {
+            _sourceUri = sourceUri ?? throw new ArgumentNullException(nameof(sourceUri));
+        }
+
+        internal bool IsUriInScope(Uri uri)
+        {
+            if (_sourceUri == null)
+            {
+                return true;
+            }
+
+            if (uri == null || !uri.IsAbsoluteUri || !_sourceUri.IsAbsoluteUri ||
+                uri.HostNameType != _sourceUri.HostNameType)
+            {
+                return false;
+            }
+
+            if (_sourceUri.HostNameType == UriHostNameType.Dns)
+            {
+                if (_sourceUri.Port != uri.Port ||
+                    !string.Equals(_sourceUri.Scheme, uri.Scheme, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    string host = _sourceUri.IdnHost;
+                    if (!string.Equals(host, uri.IdnHost, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+
+                    // Uri.IdnHost passes ASCII labels through. Validate an encoded IDN
+                    // before accepting it, even when both inputs have the same spelling.
+                    if (host.StartsWith("xn--", StringComparison.OrdinalIgnoreCase) ||
+                        host.IndexOf(".xn--", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _ = new IdnMapping().GetUnicode(host);
+                    }
+
+                    return true;
+                }
+                catch (UriFormatException)
+                {
+                    return false;
+                }
+                catch (ArgumentException)
+                {
+                    return false;
+                }
+            }
+
+            if (Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return false;
+            }
+
+            // SchemeAndServer omits the IPv6 zone. IdnHost retains it, including
+            // case-sensitive interface names, while normalizing the address itself.
+            return _sourceUri.HostNameType != UriHostNameType.IPv6 ||
+                string.Equals(_sourceUri.IdnHost, uri.IdnHost, StringComparison.Ordinal);
+        }
+
         /// <summary>
         /// Used by the HttpClientHandler to retrieve the current credentials.
         /// </summary>
         NetworkCredential ICredentials.GetCredential(Uri uri, string authType)
         {
+            if (!IsUriInScope(uri))
+            {
+                return null;
+            }
+
             // Get credentials from the current credential store, if any
             return Credentials?.GetCredential(uri, authType);
         }

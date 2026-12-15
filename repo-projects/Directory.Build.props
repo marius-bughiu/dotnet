@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../eng/ForeverRelease.props" />
 
   <PropertyGroup>
     <RepositoryName>$(MSBuildProjectName)</RepositoryName>

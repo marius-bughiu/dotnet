@@ -32,6 +32,7 @@
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="url_utility.h" />
     <ClInclude Include="websockethandler.h" />
+    <ClInclude Include="websocketclosestate.h" />
     <ClInclude Include="winhttphelper.h" />
     <ClInclude Include="forwardinghandler.h" />
     <ClInclude Include="outprocessapplication.h" />

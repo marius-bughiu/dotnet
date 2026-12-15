@@ -11,6 +11,10 @@ namespace System.Net.Security
     {
         internal readonly SslCertificateTrust? Trust;
 
+        // The application may dispose TargetCertificate after authentication. Keep the public DER
+        // available for endpoint-binding requests for the lifetime of this context.
+        internal ReadOnlyMemory<byte> TargetCertificateData { get; private init; }
+
         /// <summary>
         /// Gets the target (leaf) certificate of the built chain.
         /// </summary>
@@ -147,7 +151,10 @@ namespace System.Net.Security
                 }
             }
 
-            SslStreamCertificateContext ctx = new SslStreamCertificateContext(target, new ReadOnlyCollection<X509Certificate2>(intermediates), trust);
+            SslStreamCertificateContext ctx = new SslStreamCertificateContext(target, new ReadOnlyCollection<X509Certificate2>(intermediates), trust)
+            {
+                TargetCertificateData = OperatingSystem.IsWindows() ? default : target.RawDataMemory,
+            };
 
             // On Linux, AddRootCertificate will start a background download of an OCSP response,
             // unless this context was built "offline", or this came from the internal Create(X509Certificate2)
@@ -169,7 +176,10 @@ namespace System.Net.Security
 
         internal SslStreamCertificateContext Duplicate()
         {
-            return new SslStreamCertificateContext(new X509Certificate2(TargetCertificate), IntermediateCertificates, Trust);
+            return new SslStreamCertificateContext(new X509Certificate2(TargetCertificate), IntermediateCertificates, Trust)
+            {
+                TargetCertificateData = TargetCertificateData,
+            };
         }
     }
 }

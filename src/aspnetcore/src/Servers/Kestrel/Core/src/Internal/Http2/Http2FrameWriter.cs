@@ -132,15 +132,19 @@ internal sealed class Http2FrameWriter
         _writeQueueTask = Task.Run(WriteToOutputPipe);
     }
 
-    public void Schedule(Http2OutputProducer producer)
+    public void Schedule(Http2OutputProducer producer) => Schedule(_channel.Writer, producer);
+
+    internal void Schedule(ChannelWriter<Http2OutputProducer> queue, Http2OutputProducer producer)
     {
-        if (!_channel.Writer.TryWrite(producer))
+        if (!queue.TryWrite(producer))
         {
             // This can happen if a client resets streams faster than we can clear them out - we end up with a backlog
             // exceeding the channel size.  Disconnecting seems appropriate in this case.
             var ex = new ConnectionAbortedException("HTTP/2 connection exceeded the output operations maximum queue size.");
             _log.Http2QueueOperationsExceeded(_connectionId, ex);
-            _http2Connection.Abort(ex);
+            // Schedule can run under a producer's data lock. Abort drains the connection
+            // window queue, whose update path takes the window lock before the data lock.
+            _http2Connection.QueueAbort(ex);
         }
     }
 
@@ -755,7 +759,7 @@ internal sealed class Http2FrameWriter
         |                        Error Code (32)                        |
         +---------------------------------------------------------------+
     */
-    public ValueTask<FlushResult> WriteRstStreamAsync(int streamId, Http2ErrorCode errorCode)
+    public ValueTask<FlushResult> WriteRstStreamAsync(int streamId, Http2ErrorCode errorCode, ConcurrentPipeWriter.FlushCheckpoint? reset = null)
     {
         lock (_writeLock)
         {
@@ -769,6 +773,11 @@ internal sealed class Http2FrameWriter
             var buffer = _outputWriter.GetSpan(4);
             BinaryPrimitives.WriteUInt32BigEndian(buffer, (uint)errorCode);
             _outputWriter.Advance(4);
+            if (reset is not null)
+            {
+                _outputWriter.TrackFlush(reset);
+                _http2Connection.TrackResetFlush(streamId, reset);
+            }
 
             return TimeFlushUnsynchronizedAsync();
         }
@@ -1003,7 +1012,7 @@ internal sealed class Http2FrameWriter
         return true;
     }
 
-    private void EnqueueWaitingForMoreConnectionWindow(Http2OutputProducer producer)
+    internal void EnqueueWaitingForMoreConnectionWindow(Http2OutputProducer producer)
     {
         _waitingForMoreConnectionWindow.Enqueue(producer);
         // This is re-entrant because abort will cause a final enqueue.
@@ -1011,7 +1020,7 @@ internal sealed class Http2FrameWriter
         if (!_aborted && IsMaximumFlowControlQueueSizeEnabled && _waitingForMoreConnectionWindow.Count > _maximumFlowControlQueueSize)
         {
             _log.Http2FlowControlQueueOperationsExceeded(_connectionId, _maximumFlowControlQueueSize);
-            _http2Connection.Abort(new ConnectionAbortedException("HTTP/2 connection exceeded the outgoing flow control maximum queue size."));
+            _http2Connection.QueueAbort(new ConnectionAbortedException("HTTP/2 connection exceeded the outgoing flow control maximum queue size."));
         }
     }
 }

@@ -19,6 +19,7 @@
 
   <PropertyGroup>
     <BuildCommandArgs>$(StandardSourceBuildArgs)</BuildCommandArgs>
+    <BuildCommandArgs>$(BuildCommandArgs) /p:Version=$(ForeverNuGetPackageVersion) /p:PackageVersion=$(ForeverNuGetPackageVersion)</BuildCommandArgs>
 
     <BuildCommand>$(ProjectDirectory)eng/source-build/build$(ShellExtension) $(BuildCommandArgs)</BuildCommand>
   </PropertyGroup>

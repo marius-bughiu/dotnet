@@ -21,7 +21,8 @@ namespace NuGet.Protocol
         // Only one source may prompt at a time
         private readonly static SemaphoreSlim _credentialPromptLock = new SemaphoreSlim(1, 1);
 
-        private readonly PackageSource _packageSource;
+        private readonly string _source;
+        private readonly Uri _sourceUri;
         private readonly HttpClientHandler _clientHandler;
         private readonly ICredentialService _credentialService;
 
@@ -36,8 +37,12 @@ namespace NuGet.Protocol
             ICredentialService credentialService)
             : base(clientHandler)
         {
-            _packageSource = packageSource ?? throw new ArgumentNullException(nameof(packageSource));
+            _source = packageSource?.Source ?? throw new ArgumentNullException(nameof(packageSource));
             _clientHandler = clientHandler ?? throw new ArgumentNullException(nameof(clientHandler));
+
+            // PackageSource is mutable. Use the same origin for the cache, prompts and success reports.
+            _sourceUri = UriUtility.CreateSourceUri(_source, UriKind.Absolute);
+            var configuredCredentials = packageSource.Credentials;
 
             // credential service is optional as credentials may be attached to a package source
             _credentialService = credentialService;
@@ -47,17 +52,23 @@ namespace NuGet.Protocol
             if (_credentialService == null || !_credentialService.HandlesDefaultCredentials)
             {
                 // This is used to match the value of HttpClientHandler.UseDefaultCredentials = true
-                _credentials = new HttpSourceCredentials(CredentialCache.DefaultNetworkCredentials);
+                _credentials = new HttpSourceCredentials(_sourceUri, CredentialCache.DefaultNetworkCredentials);
             }
             else
             {
-                _credentials = new HttpSourceCredentials();
+                _credentials = new HttpSourceCredentials(_sourceUri, credentials: null);
             }
 
-            if (packageSource.Credentials != null &&
-                packageSource.Credentials.IsValid())
+            if (configuredCredentials != null && configuredCredentials.IsValid())
             {
-                _credentials.Credentials = packageSource.Credentials.ToICredentials();
+                _credentials.Credentials = configuredCredentials.ToICredentials();
+            }
+
+            // The transport's preauthentication cache omits the IPv6 zone from its key.
+            // Have IPv6 requests consult the source-scoped credentials on each challenge.
+            if (_sourceUri.HostNameType == UriHostNameType.IPv6)
+            {
+                _clientHandler.PreAuthenticate = false;
             }
 
             _clientHandler.Credentials = _credentials;
@@ -102,6 +113,14 @@ namespace NuGet.Protocol
                 if (response.StatusCode == HttpStatusCode.Unauthorized ||
                     (configuration.PromptOn403 && response.StatusCode == HttpStatusCode.Forbidden))
                 {
+                    // Credentials acquired for this source cannot satisfy another origin's challenge.
+                    // A custom transport may omit RequestMessage. In that case check the original target.
+                    Uri challengeUri = response.RequestMessage?.RequestUri ?? request.RequestUri;
+                    if (challengeUri == null || !challengeUri.IsAbsoluteUri || !_credentials.IsUriInScope(challengeUri))
+                    {
+                        return response;
+                    }
+
                     List<Stopwatch> stopwatches = null;
 
 #if NET5_0_OR_GREATER
@@ -147,7 +166,7 @@ namespace NuGet.Protocol
 
                 if (promptCredentials != null)
                 {
-                    CredentialsSuccessfullyUsed(_packageSource.SourceUri, promptCredentials);
+                    CredentialsSuccessfullyUsed(_sourceUri, promptCredentials);
                 }
 
                 return response;
@@ -187,7 +206,7 @@ namespace NuGet.Protocol
                     message = string.Format(
                         CultureInfo.CurrentCulture,
                         Strings.Http_CredentialsForUnauthorized,
-                        _packageSource.Source);
+                        _source);
                 }
                 else
                 {
@@ -195,7 +214,7 @@ namespace NuGet.Protocol
                     message = string.Format(
                         CultureInfo.CurrentCulture,
                         Strings.Http_CredentialsForForbidden,
-                        _packageSource.Source);
+                        _source);
                 }
 
                 var promptCredentials = await PromptForCredentialsAsync(
@@ -251,10 +270,10 @@ namespace NuGet.Protocol
                 // Get the proxy for this URI so we can pass it to the credentialService methods
                 // this lets them use the proxy if they have to hit the network.
                 var proxyCache = ProxyCache.Instance;
-                var proxy = proxyCache?.GetProxy(_packageSource.SourceUri);
+                var proxy = proxyCache?.GetProxy(_sourceUri);
 
                 promptCredentials = await _credentialService
-                    .GetCredentialsAsync(_packageSource.SourceUri, proxy, type, message, token);
+                    .GetCredentialsAsync(_sourceUri, proxy, type, message, token);
 
                 if (promptCredentials == null)
                 {
