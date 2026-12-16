@@ -292,7 +292,11 @@
     }
   ],
   "candidates": {
-    "dotnet": null,
+    "dotnet": {
+      "build": 49676746638,
+      "preview": 49684377641,
+      "inventory_sha256": "962d712c934cfd71709bd881f342835131f448614c7bc88569b2807219e7f9e5"
+    },
     "runtime": {
       "build": 49662915910,
       "preview": 49669342613,
