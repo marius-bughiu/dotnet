@@ -150,6 +150,20 @@ def tracker_status(plan, required_ids, cutoff, issues):
     return errors
 
 
+def release_tracker_status(plan):
+    tracker = plan.get("release_tracker")
+    if tracker is None:
+        return []
+    require(type(tracker.get("number")) is int and tracker["number"] > 0
+            and isinstance(tracker.get("work_items"), list), "Invalid release tracker")
+    url = f"https://github.com/{CENTRAL}/issues/{tracker['number']}"
+    children = api(f"repos/{CENTRAL}/issues/{tracker['number']}/sub_issues?per_page=100", pages=True)
+    by_url = {issue["html_url"]: issue for issue in children}
+    required = {row["issue"] for row in plan["advisories"]} | set(tracker["work_items"])
+    missing = [f"Missing sub-issue on {url}: {item}" for item in sorted(required - by_url.keys())]
+    return missing + [f"Open release work: {item}" for item, issue in sorted(by_url.items()) if issue["state"] != "closed"]
+
+
 def valid_run(repo, run_id, workflow=None):
     require(type(run_id) is int and run_id > 0, f"{repo}: invalid workflow run ID")
     name = f"{OWNER}/{repo}"
@@ -250,6 +264,7 @@ def gate(version, supplied_sha=None):
     ids, cutoff, previous = cadence(version, upstream_releases())
     issues = issue_inventory()
     blockers = tracker_status(plan, ids, cutoff, issues)
+    blockers.extend(release_tracker_status(plan))
     blockers.extend(f"{repo}: missing tested build and versioned preview" for repo, c in plan["candidates"].items() if not c)
     require(not blockers, "Release blocked:\n" + "\n".join(blockers))
     resolved = {}

@@ -151,5 +151,18 @@
     "installer": null,
     "NuGet.Client": null,
     "diagnostics": null
+  },
+  "release_tracker": {
+    "number": 34,
+    "work_items": [
+      "https://github.com/marius-bughiu/runtime/issues/30",
+      "https://github.com/marius-bughiu/runtime/issues/31",
+      "https://github.com/marius-bughiu/runtime/issues/32",
+      "https://github.com/marius-bughiu/aspnetcore/issues/31",
+      "https://github.com/marius-bughiu/sdk/issues/5",
+      "https://github.com/marius-bughiu/NuGet.Client/issues/9",
+      "https://github.com/marius-bughiu/installer/issues/2",
+      "https://github.com/marius-bughiu/installer/issues/3"
+    ]
   }
 }
