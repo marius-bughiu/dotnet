@@ -87,13 +87,14 @@ jobs:
             $hostVersion = $env:SDK_VERSION
           } else {
             $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'tested-candidate')).FullName
-            & tar -xf $archives[0].FullName -C $root
-            if ($LASTEXITCODE) { throw 'Candidate extraction failed.' }
             if ($env:LAYOUT_KIND -eq 'toolset') {
+              Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $root
               $dotnet = $bootstrap
               $sdk = $root
               $hostVersion = '8.0.134'
             } else {
+              & tar -xf $archives[0].FullName -C $root
+              if ($LASTEXITCODE) { throw 'Candidate extraction failed.' }
               $dotnet = Join-Path $root 'dotnet'
               $sdk = Join-Path $root "sdk/$env:SDK_VERSION"
               $hostVersion = $env:SDK_VERSION
