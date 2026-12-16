@@ -1,0 +1,30 @@
+name: Verify the runtime in the Linux SDK
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Canonical Linux SDK build run to test
+        type: string
+        required: true
+      runtime_commit:
+        description: Exact reviewed runtime fixture source SHA
+        type: string
+        required: true
+      archive_sha:
+        description: SDK tarball SHA-256 from the prepared inventory
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  regressions:
+    uses: ./.github/workflows/test-packaged-runtime.yml
+    with:
+      build_run: ${{ inputs.build_run }}
+      tooling_commit: ${{ github.sha }}
+      runtime_commit: ${{ inputs.runtime_commit }}
+      archive_sha: ${{ inputs.archive_sha }}
+      platform: linux
