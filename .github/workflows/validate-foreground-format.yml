@@ -68,6 +68,43 @@ jobs:
           formatter_hash=$(sha256sum "$formatter" | cut -d' ' -f1)
           echo "Verified packaged formatter $formatter_hash from SDK $SDK_VERSION and archive $ARCHIVE_SHA."
           jq -n --arg build "$PRODUCER_RUN" --arg source "$PRODUCER_SHA" --arg artifact "$ARTIFACT_ID" --arg archive "$ARCHIVE_SHA" --arg formatter "$formatter_hash" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" '{producer_run:$build,producer_sha:$source,artifact:$artifact,archive_sha256:$archive,formatter_sha256:$formatter,consumer_run:$run,consumer_sha:$commit,offline_restore:true,format_applied:true,verify_no_changes:true,build:true}' > "$RUNNER_TEMP/formatter.json"
+      - name: Verify the installed SDK apphost and four garbage collector configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DOTNET_ROOT="$RUNNER_TEMP/tested-sdk" DOTNET_ROOT_X64="$RUNNER_TEMP/tested-sdk" DOTNET_MULTILEVEL_LOOKUP=0
+          export PATH="$DOTNET_ROOT:$PATH" DOTNET_CLI_HOME="$RUNNER_TEMP/cli-home"
+          export NUGET_PACKAGES="$RUNNER_TEMP/empty-package-cache" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+          cd "$RUNNER_TEMP/format-consumer"
+          dotnet new console -n RuntimeProbe -f net8.0 --no-restore
+          cat > RuntimeProbe/Program.cs <<'CSHARP'
+          using System.Runtime;
+          bool server = args[0] == "1", concurrent = args[1] == "1";
+          if (GCSettings.IsServerGC != server || Convert.ToBoolean(GC.GetConfigurationVariables()["ConcurrentGC"]) != concurrent)
+              throw new Exception("Unexpected garbage collector configuration.");
+          string expectedCoreLib = Path.Combine(args[2], "shared/Microsoft.NETCore.App/8.0.1160/System.Private.CoreLib.dll");
+          if (typeof(object).Assembly.Location != expectedCoreLib || Environment.Version.ToString() != "8.0.1160" || Environment.ProcessPath != args[3])
+              throw new Exception("Expected the application host and CoreLib from this SDK.");
+          object live = new object();
+          var reference = new WeakReference(live);
+          GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+          if (!ReferenceEquals(reference.Target, live)) throw new Exception("An ordinary live object changed identity.");
+          GC.KeepAlive(live);
+          Console.WriteLine($"Compacting collection passed for server={server}, concurrent={concurrent} on {Environment.ProcessPath} and {typeof(object).Assembly.Location}.");
+          CSHARP
+          dotnet restore RuntimeProbe/RuntimeProbe.csproj --configfile NuGet.Config -p:NuGetAudit=false
+          dotnet build RuntimeProbe/RuntimeProbe.csproj -c Release --no-restore -p:UseAppHost=true
+          host="$PWD/RuntimeProbe/bin/Release/net8.0/RuntimeProbe"
+          for server in 0 1; do
+            for concurrent in 0 1; do
+              DOTNET_gcServer=$server DOTNET_gcConcurrent=$concurrent DOTNET_PROCESSOR_COUNT=2 "$host" "$server" "$concurrent" "$DOTNET_ROOT" "$host"
+            done
+          done
+          notice_hash=$(sha256sum "$DOTNET_ROOT/ThirdPartyNotices.txt" | cut -d' ' -f1)
+          test "$notice_hash" = 05cf63ff94538479f277cf34546dd73f1775be36ef3be50f0d89176f5b319093
+          coreclr_hash=$(sha256sum "$DOTNET_ROOT/shared/Microsoft.NETCore.App/8.0.1160/libcoreclr.so" | cut -d' ' -f1)
+          jq --arg notice "$notice_hash" --arg coreclr "$coreclr_hash" '. + {gc_configurations:4,apphost:true,root_notice_sha256:$notice,coreclr_sha256:$coreclr}' "$RUNNER_TEMP/formatter.json" > "$RUNNER_TEMP/formatter-complete.json"
+          mv "$RUNNER_TEMP/formatter-complete.json" "$RUNNER_TEMP/formatter.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: linux-formatter-receipt
