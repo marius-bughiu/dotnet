@@ -14,8 +14,11 @@ def digest(data):
 
 
 def fingerprints(bundle):
-    certs = re.findall(rb"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", bundle, re.S)
-    values = sorted(digest(base64.b64decode(cert)) for cert in certs)
+    pattern = re.compile(rb"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", re.S)
+    if pattern.sub(b"", bundle).strip():
+        raise ValueError("Unexpected content outside PEM certificates")
+    certs = pattern.findall(bundle)
+    values = sorted(digest(base64.b64decode(b"".join(cert.split()), validate=True)) for cert in certs)
     if not values or len(set(values)) != len(values):
         raise ValueError("Missing or repeated certificate")
     return len(values), digest(("\n".join(values) + "\n").encode("ascii"))
@@ -67,6 +70,8 @@ def main():
     parser.add_argument("--expected-format-sha256")
     parser.add_argument("--receipt", type=Path)
     args = parser.parse_args()
+    if not args.format_package and not args.expected_format_sha256:
+        parser.error("supply the tested formatter package or its independently verified DLL SHA-256")
     payloads = read_payloads(args.sdk, args.version)
     actual = {name: fingerprints(payloads[name]) for name in ROOTS}
     if actual != ROOTS:

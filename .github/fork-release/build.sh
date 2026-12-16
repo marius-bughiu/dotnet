@@ -25,7 +25,12 @@ if (( ${#archives[@]} != 1 )); then
 fi
 
 archive="$(pwd)/${archives[0]}"
-python3 .github/fork-release/verify-sdk-payloads.py "$archive"
+format_packages=(artifacts/obj/x64/Release/blob-feed/packages/dotnet-format.8.*.nupkg)
+if (( ${#format_packages[@]} != 1 )); then
+    echo "Expected one dotnet-format package from the current source build." >&2
+    exit 1
+fi
+python3 .github/fork-release/verify-sdk-payloads.py "$archive" --format-package "${format_packages[0]}"
 if [[ -f eng/ForeverRelease.props ]]; then
     read -r expected_runtime sdk_suffix expected_nuget nuget_assembly_build < <(python3 - <<'PYTHON'
 import xml.etree.ElementTree as ET
@@ -49,6 +54,10 @@ trap 'rm -rf -- "$scratch"' EXIT
     tar -xzf "$archive" -C sdk
     export DOTNET_ROOT="$scratch/sdk"
     export DOTNET_CLI_HOME="$scratch/cli-home"
+    for notice in '2021 csFastFloat authors' '2012-2016, Yann Collet' 'License notice for ICU' \
+        '1995-2016 International Business Machines' 'Copyright 2006-2011, the V8 project authors'; do
+        grep -F "$notice" "$DOTNET_ROOT/ThirdPartyNotices.txt" > /dev/null
+    done
     export DOTNET_MULTILEVEL_LOOKUP=0
     export DOTNET_NOLOGO=1
     export DOTNET_CLI_TELEMETRY_OPTOUT=1
