@@ -118,10 +118,17 @@ def run_suite(g, root, source, scratch, hook, expected):
     folder=scratch/('_'.join(map(str,g['issues'])));folder.mkdir()
     observations=folder/'observed'; observations.mkdir()
     filter_='|'.join('FullyQualifiedName~'+name for name in g['methods'])
-    wrapper=source/('dotnet.cmd' if WINDOWS else 'dotnet.sh')
+    # The initial hook build bootstraps the repository's pinned CLI. Invoke its
+    # executable directly on Windows so cmd.exe cannot split the VSTest filter
+    # at its logical OR characters when dotnet.cmd forwards its arguments.
+    launcher=source/'dotnet.sh'
+    if WINDOWS:
+        cli_dir=(source/'artifacts/toolset/sdk.txt').read_text(encoding='utf-8-sig').strip()
+        launcher=Path(cli_dir)/'dotnet.exe'
+        require(launcher.is_file(), f'Pinned repository CLI not found: {launcher}')
     references=root/'packs/Microsoft.NETCore.App.Ref'/VERSION/'ref/net8.0'
     require((references/'System.Runtime.dll').is_file(), 'Missing installed reference pack')
-    args=[str(wrapper), 'test',str(project),'-c','Release','-f',g['tfm'],'-p:UseLocalTargetingRuntimePack=false',
+    args=[str(launcher), 'test',str(project),'-c','Release','-f',g['tfm'],'-p:UseLocalTargetingRuntimePack=false',
           '-p:MicrosoftNetCoreAppRefPackRefDir='+str(references)+os.sep,'-p:NetCoreAppCurrentTestHostPath='+str(root)+os.sep,
           *g['properties'],'--filter',filter_,'--results-directory',str(folder),'--logger','trx;LogFileName=tests.trx']
     # The .NET 8 test CLI treats an argument ending in .dll as a direct VSTest

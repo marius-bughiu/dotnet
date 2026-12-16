@@ -5,7 +5,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <ServicingVersion>116</ServicingVersion>
+    <ServicingVersion>1160</ServicingVersion>
     <ServicingAssemblyRevision>2</ServicingAssemblyRevision>
     <UseCompilerGeneratedDocXmlFile>true</UseCompilerGeneratedDocXmlFile>
     <PackageDescription>Provides classes that can read and write the CBOR data format.
