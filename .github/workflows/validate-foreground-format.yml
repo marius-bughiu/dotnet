@@ -12,11 +12,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      PRODUCER_RUN: '49839615636'
-      PRODUCER_SHA: '6a7282a3ed1b63030c30ed16e833ca0e86c74da5'
-      ARTIFACT_ID: '17023328749'
-      ENVELOPE_SHA: '271077a8b106c02565d49b119a2455d57a36e58f24aef4498bb365defd4379ec'
-      ARCHIVE_SHA: '65c89880f7ade073fffbe8b0db0aee8509072b24ed2ab2710296659333d501dc'
+      PRODUCER_RUN: '49872095479'
+      PRODUCER_SHA: '3a039d792bdd3a73710a3c77e9c6211e7443ee94'
+      ARTIFACT_ID: '17035580303'
+      ENVELOPE_SHA: '4db56261e6a80875355f3fad13f4c3bb72851ec11ca77b9c8195705aa5bcf2c3'
+      ARCHIVE_SHA: 'be4e8f1c93280cf3cb4346c5f50861d16e8e9ab6bf78573a2d0bf222cf53792f'
       SDK_VERSION: 8.0.134-forever.1160
     steps:
       - name: Verify the immutable prepared Linux SDK archive
