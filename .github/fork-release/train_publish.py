@@ -118,7 +118,7 @@ def release_notes(index, stage_runs):
         ("installer", r"aspnetcore-ancm-.*-win-x64\.zip", "Windows x64 IIS module companion"),
         ("dotnet", r"dotnet-sdk-.*-x64\.tar\.gz", "Linux x64 SDK archive"),
         ("runtime", r"dotnet-runtime-.*-x64\.tar\.gz", "Linux x64 .NET runtime archive"),
-        ("aspnetcore", r"aspnetcore-runtime-.*-x64\.tar\.gz", "Linux x64 ASP.NET Core runtime archive"),
+        ("aspnetcore", r"aspnetcore-shared-framework-.*-linux-x64\.tar\.gz", "Linux x64 ASP.NET Core runtime archive"),
     )
     lines.extend(["", "## Downloads", ""])
     for repo, pattern, label in download_choices:

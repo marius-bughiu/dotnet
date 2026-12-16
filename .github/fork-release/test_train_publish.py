@@ -10,6 +10,16 @@ import train_publish as train
 
 
 class TrainPublication(unittest.TestCase):
+    def test_release_notes_include_shared_framework_download(self):
+        tag = "forever-8.0.1160"
+        asset = "aspnetcore--aspnetcore-shared-framework-8.0.1160-linux-x64.tar.gz"
+        components = {repo: {"assets": [], "source": "", "build": "", "preview": ""} for repo in train.PRODUCTS}
+        components["aspnetcore"]["assets"].append(asset)
+        index = {"tag": tag, "upstream": "10.0.16", "revision": 0, "plan_url": "", "components": components}
+        runs = dict.fromkeys(train.PRODUCTS, 1)
+        self.assertIn(f"[Linux x64 ASP.NET Core runtime archive]({train.PROJECT_URL}/releases/download/{tag}/{asset})",
+                      train.release_notes(index, runs))
+
     def test_partial_and_complete(self):
         version, tag, plan_sha = "10.0.16", "forever-8.0.1160", "a"*40
         remote = {"info": None, "tag": None, "fail_upload": True, "uploads": 0}

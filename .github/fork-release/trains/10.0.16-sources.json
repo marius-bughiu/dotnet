@@ -104,7 +104,7 @@
     "aspnetcore": {
       "repository": "marius-bughiu/aspnetcore",
       "baseline": "9345b902504e3a1bfc7c8239acb12734f03c7ebe",
-      "commit": "39cafd2241b658ab1eeebef7cfe486c3e5c0c55e",
+      "commit": "29a38e4fc58ad1d976ae133e4a40e61ecc79374f",
       "files": {
         "AGENTS.md": "12dd17091a6f80f3ef1b22b8e34f2df992e4436b",
         "Directory.Build.targets": "e1a9b550895b876449de232581069f358e4df1a7",
@@ -196,7 +196,8 @@
       "removed_files": [],
       "submodules": {
         "src/submodules/googletest": "24990589481d2ed05602a304bee5ca716273762a"
-      }
+      },
+      "integrated_product_source": "39cafd2241b658ab1eeebef7cfe486c3e5c0c55e"
     },
     "nuget-client": {
       "repository": "marius-bughiu/NuGet.Client",
