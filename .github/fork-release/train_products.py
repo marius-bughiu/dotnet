@@ -140,6 +140,29 @@ def verify_layout(archive, paths, binaries, layouts):
         raise ValueError('Missing versioned product entries: ' + ', '.join(sorted(missing)))
 
 
+def verify_iis_companion(archive):
+    modules = {'aspnetcorev2.dll', 'aspnetcorev2_inprocess.dll', 'aspnetcorev2_outofprocess.dll'}
+    schema = 'aspnetcore_schema_v2.xml'
+    expected = modules | {schema, 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'README.md'}
+    with zipfile.ZipFile(archive) as package:
+        entries = package.infolist()
+        require_equal(sorted(entry.filename for entry in entries), sorted(expected), 'IIS companion layout')
+        for entry in entries:
+            if not 0 < entry.file_size <= 16 * 1024 * 1024:
+                raise ValueError(f'Invalid IIS companion entry size for {entry.filename}')
+        for name in sorted(modules):
+            data = package.read(name)
+            if len(data) < 64 or data[:2] != b'MZ':
+                raise ValueError(f'{name} is missing the DOS header')
+            offset = int.from_bytes(data[0x3c:0x40], 'little')
+            if data[offset:offset + 6] != b'PE\x00\x00\x64\x86':
+                raise ValueError(f'{name} is not a Windows x64 module')
+        config = ET.fromstring(package.read(schema))
+        section = config.find(".//sectionSchema[@name='system.webServer/aspNetCore']")
+        if section is None:
+            raise ValueError('IIS companion lacks its ASP.NET Core module schema')
+
+
 def verify_products(component, files, source_root, runtime):
     if component not in {'runtime','aspnetcore','sdk','installer','dotnet'}:
         return
@@ -168,7 +191,9 @@ def verify_products(component, files, source_root, runtime):
     else:
         name = names[component]
     expected={name}
-    if component=='installer': expected.add(name[:-4]+'.exe')
+    if component == 'installer':
+        companion = f'aspnetcore-ancm-{runtime}-win-x64.zip'
+        expected.update({name[:-4] + '.exe', companion})
     require_equal(set(files),expected,component+' release archives')
     paths, binaries, layouts = {}, set(), {}
     if sdk:
@@ -187,3 +212,4 @@ def verify_products(component, files, source_root, runtime):
     verify_layout(files[name],paths,binaries,layouts)
     if component=='installer':
         verify_burn_bundle(files[name[:-4]+'.exe'],sdk,runtime)
+        verify_iis_companion(files[companion])
