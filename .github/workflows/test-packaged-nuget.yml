@@ -1,0 +1,115 @@
+name: Test the packaged NuGet client
+on:
+  workflow_call:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      tooling_commit:
+        type: string
+        required: true
+      nuget_commit:
+        type: string
+        required: true
+      sdk_version:
+        type: string
+        required: true
+      layout:
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  nuget:
+    if: github.ref == 'refs/heads/release/8.0.1xx' && (github.repository == 'marius-bughiu/dotnet' || github.repository == 'marius-bughiu/installer' || github.repository == 'marius-bughiu/sdk')
+    name: Packaged NuGet regressions
+    runs-on: ${{ inputs.layout == 'windows-installed' && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    steps:
+      - name: Check out the reviewed release test tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/dotnet
+          ref: ${{ inputs.tooling_commit }}
+          path: release-tools
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - name: Check out the reviewed NuGet test source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/NuGet.Client
+          ref: ${{ inputs.nuget_commit }}
+          path: nuget-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.134
+      - name: Confirm the canonical build before reading its candidate artifacts
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ inputs.build_run }}
+          INPUT_TAG: verify-nuget-regressions
+        run: python release-tools/.github/fork-release/release.py source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact_id }}
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: candidate
+          merge-multiple: true
+      - name: Select the SDK or toolset from the exact servicing candidate
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ steps.candidate.outputs.commit }}
+          LAYOUT_KIND: ${{ inputs.layout }}
+          SDK_VERSION: ${{ inputs.sdk_version }}
+        run: |
+          if ($env:SOURCE_COMMIT -ne $env:GITHUB_SHA) { throw 'Build and tested servicing sources differ.' }
+          $bootstrap = (Get-Command dotnet -CommandType Application).Source
+          $filter = switch ($env:LAYOUT_KIND) {
+            'linux-sdk' { 'dotnet-sdk-*.tar.gz' }
+            'windows-installed' { 'dotnet-sdk-*-win-x64.exe' }
+            'toolset' { "dotnet-toolset-internal-$env:SDK_VERSION.zip" }
+            default { throw 'Unexpected SDK layout type.' }
+          }
+          $archives = @(Get-ChildItem -LiteralPath 'candidate/files' -File -Filter $filter)
+          if ($archives.Count -ne 1) { throw "Expected one candidate matching $filter." }
+          if ($env:LAYOUT_KIND -eq 'windows-installed') {
+            $process = Start-Process -FilePath $archives[0].FullName -ArgumentList @('/install','/quiet','/norestart') -Wait -PassThru
+            if ($process.ExitCode -notin @(0,3010)) { throw "Windows SDK installation failed: $($process.ExitCode)" }
+            $root = Join-Path $env:ProgramFiles 'dotnet'
+            $dotnet = Join-Path $root 'dotnet.exe'
+            $sdk = Join-Path $root "sdk/$env:SDK_VERSION"
+            $hostVersion = $env:SDK_VERSION
+          } else {
+            $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'tested-candidate')).FullName
+            & tar -xf $archives[0].FullName -C $root
+            if ($LASTEXITCODE) { throw 'Candidate extraction failed.' }
+            if ($env:LAYOUT_KIND -eq 'toolset') {
+              $dotnet = $bootstrap
+              $sdk = $root
+              $hostVersion = '8.0.134'
+            } else {
+              $dotnet = Join-Path $root 'dotnet'
+              $sdk = Join-Path $root "sdk/$env:SDK_VERSION"
+              $hostVersion = $env:SDK_VERSION
+            }
+          }
+          "BOOTSTRAP_DOTNET=$bootstrap" >> $env:GITHUB_ENV
+          "CANDIDATE_DOTNET=$dotnet" >> $env:GITHUB_ENV
+          "CANDIDATE_SDK_DIR=$sdk" >> $env:GITHUB_ENV
+          "CANDIDATE_TEST_HOST_VERSION=$hostVersion" >> $env:GITHUB_ENV
+      - name: Verify package source mapping against the packaged NuGet assemblies
+        shell: pwsh
+        run: |
+          python release-tools/.github/fork-release/verify-nuget-regressions.py --group mapping --source nuget-source --sdk-directory $env:CANDIDATE_SDK_DIR --build-dotnet $env:BOOTSTRAP_DOTNET --test-dotnet $env:CANDIDATE_DOTNET --test-sdk $env:CANDIDATE_TEST_HOST_VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify source credential scope against the packaged NuGet assemblies
+        shell: pwsh
+        run: |
+          python release-tools/.github/fork-release/verify-nuget-regressions.py --group credentials --source nuget-source --sdk-directory $env:CANDIDATE_SDK_DIR --build-dotnet $env:BOOTSTRAP_DOTNET --test-dotnet $env:CANDIDATE_DOTNET --test-sdk $env:CANDIDATE_TEST_HOST_VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
