@@ -21,6 +21,40 @@ namespace System.Net.Quic.Tests
         public QuicStreamTests(ITestOutputHelper output) : base(output) { }
 
         [Fact]
+        public void LocalServerCertificateConfiguresQuic()
+        {
+            var tls = typeof(System.Net.Security.SslStreamCertificateContext).Assembly;
+            string expectedHash = Environment.GetEnvironmentVariable("FOREVER_TEST_SECURITY_SHA256");
+            if (!string.IsNullOrEmpty(expectedHash))
+            {
+                string loadedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.IO.File.ReadAllBytes(tls.Location)));
+                Assert.True(expectedHash == loadedHash, $"Unexpected TLS assembly {tls.Location} ({loadedHash}); expected {expectedHash}");
+            }
+            Type config = typeof(QuicConnection).Assembly.GetType("System.Net.Quic.MsQuicConfiguration", throwOnError: true);
+            var create = config.GetMethod("Create", new[] { typeof(QuicServerConnectionOptions), typeof(string) });
+            // Construct a local native configuration to surface any platform error before starting a connection.
+            using var handle = (System.Runtime.InteropServices.SafeHandle)create.Invoke(null, new object[] { CreateQuicServerOptions(), "localhost" });
+            Assert.False(handle.IsInvalid);
+        }
+
+        [Fact]
+        public async Task LocalConnectionOptionsCallbackRunsOnThreadPool()
+        {
+            QuicListenerOptions options = CreateQuicListenerOptions();
+            var getOptions = options.ConnectionOptionsCallback;
+            options.ConnectionOptionsCallback = (connection, hello, token) =>
+            {
+                Assert.True(Thread.CurrentThread.IsThreadPoolThread);
+                return getOptions(connection, hello, token);
+            };
+
+            await using QuicListener listener = await CreateQuicListener(options);
+            ValueTask<QuicConnection> connecting = CreateQuicConnection(listener.LocalEndPoint);
+            await using QuicConnection server = await listener.AcceptConnectionAsync();
+            await using QuicConnection client = await connecting;
+        }
+
+        [Fact]
         public async Task BasicTest()
         {
             await RunClientServer(

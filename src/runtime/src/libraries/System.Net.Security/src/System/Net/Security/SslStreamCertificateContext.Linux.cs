@@ -87,6 +87,18 @@ namespace System.Net.Security
 
         internal bool OcspStaplingAvailable => _ocspUrls is not null;
 
+        partial void ReleasePlatformSpecificResources()
+        {
+            Debug.Assert(_staplingForbidden);
+            CertificateHandle.Dispose();
+            KeyHandle.Dispose();
+            _rootCertificate?.Dispose();
+            foreach (X509Certificate2 cert in _privateIntermediateCertificates)
+            {
+                cert.Dispose();
+            }
+        }
+
         partial void SetNoOcspFetch(bool noOcspFetch)
         {
             _staplingForbidden = noOcspFetch;

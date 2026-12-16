@@ -174,6 +174,19 @@ namespace System.Net.Security
         partial void AddRootCertificate(X509Certificate2? rootCertificate, ref bool transferredOwnership);
         partial void SetNoOcspFetch(bool noOcspFetch);
 
+        internal void ReleaseResources()
+        {
+            // TargetCertificate belongs to the caller. The temporary context owns the intermediates.
+            foreach (X509Certificate2 cert in IntermediateCertificates)
+            {
+                cert.Dispose();
+            }
+
+            ReleasePlatformSpecificResources();
+        }
+
+        partial void ReleasePlatformSpecificResources();
+
         internal SslStreamCertificateContext Duplicate()
         {
             return new SslStreamCertificateContext(new X509Certificate2(TargetCertificate), IntermediateCertificates, Trust)
