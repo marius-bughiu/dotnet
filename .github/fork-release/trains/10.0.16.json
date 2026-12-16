@@ -294,7 +294,11 @@
   "candidates": {
     "dotnet": null,
     "runtime": null,
-    "aspnetcore": null,
+    "aspnetcore": {
+      "build": 49832887142,
+      "preview": 49834270271,
+      "inventory_sha256": "88dfd4a232bd170249f5576f3cd1e8de1b5bc5a2e8295c909b94ec40ac726cf5"
+    },
     "sdk": null,
     "installer": null,
     "NuGet.Client": {
