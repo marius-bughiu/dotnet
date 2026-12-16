@@ -68,7 +68,7 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
         run: |
           if ($env:SOURCE_COMMIT -ne $env:GITHUB_SHA) { throw 'Build and tested servicing sources differ.' }
-          $bootstrap = (Get-Command dotnet -CommandType Application).Source
+          $bootstrap = Get-Command dotnet -CommandType Application | Select-Object -First 1 -ExpandProperty Source
           if ($env:PLATFORM -eq 'windows') {
             # Retain a separate copy of the upstream host, as installing the native SDK adds a new SDK to Program Files.
             $upstream = Join-Path $env:RUNNER_TEMP 'bootstrap-dotnet'

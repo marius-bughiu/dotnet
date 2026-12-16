@@ -69,7 +69,7 @@ jobs:
           SDK_VERSION: ${{ inputs.sdk_version }}
         run: |
           if ($env:SOURCE_COMMIT -ne $env:GITHUB_SHA) { throw 'Build and tested servicing sources differ.' }
-          $bootstrap = (Get-Command dotnet -CommandType Application).Source
+          $bootstrap = Get-Command dotnet -CommandType Application | Select-Object -First 1 -ExpandProperty Source
           $filter = switch ($env:LAYOUT_KIND) {
             'linux-sdk' { 'dotnet-sdk-*.tar.gz' }
             'windows-installed' { 'dotnet-sdk-*-win-x64.exe' }
