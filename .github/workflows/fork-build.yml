@@ -6,6 +6,7 @@ on:
       - eng/ForeverRelease.props
       - .github/fork-release/build.sh
       - .github/fork-release/verify-sdk-payloads.py
+      - .github/fork-release/test-web-templates.py
       - src/format/**
       - .github/workflows/fork-build.yml
       - src/runtime/**

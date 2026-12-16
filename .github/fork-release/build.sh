@@ -40,6 +40,7 @@ else
     sdk_suffix=''
     expected_nuget=''
 fi
+template_test="$(pwd)/.github/fork-release/test-web-templates.py"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 (
@@ -151,6 +152,7 @@ await app.StopAsync();
 CSHARP
     "$dotnet" restore web --configfile "$scratch/NuGet.Config"
     "$dotnet" run --project web --no-restore --no-launch-profile
+    python3 "$template_test" "$dotnet"
 )
 
 mkdir "$stage/files"
