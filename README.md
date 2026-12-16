@@ -6,7 +6,7 @@ Forever CLR is an independent, open-source project that backports applicable sec
 
 - **Installers and archives.** Each [Forever CLR release](https://github.com/marius-bughiu/dotnet/releases) lists its platforms, component versions, checksums and resolved advisories.
 - **NuGet.org.** Look for the `Forever.` package prefix and publisher `marius.bughiu`. For example, `Forever.NuGet.Protocol` provides the `NuGet.Protocol` assembly. [Publisher profile](https://www.nuget.org/profiles/marius.bughiu)
-- **GitHub Packages.** The fork feed serves original package IDs, including the packs the SDK resolves by name. Its NuGet v3 source is `https://nuget.pkg.github.com/marius-bughiu/index.json`. [GitHub Packages feed instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+- **GitHub Packages.** The fork feed serves original package IDs, including the .NET, ASP.NET Core, and Windows Desktop runtime packs used by self-contained `win-x64` builds. Its NuGet v3 source is `https://nuget.pkg.github.com/marius-bughiu/index.json`. [GitHub Packages feed instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
 
 ## Release versions
 

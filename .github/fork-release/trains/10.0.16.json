@@ -16,189 +16,495 @@
     {
       "id": "CVE-2026-128145",
       "issue": "https://github.com/marius-bughiu/runtime/issues/1",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "e80252df67d4205b25fed36fcd676f56c876adf7",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49640440277",
       "job": "test",
       "step": "Build and verify the .NET 8 source",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/e80252df67d4205b25fed36fcd676f56c876adf7/src/libraries/System.Formats.Cbor/tests/Reader/CborReaderTests.Map.cs#L19",
-      "coverage": "Seven cases on each of Linux .NET 8 and Windows .NET Framework verify reuse and discard across six valid map sizes, including 10,000 and 10,001 keys, and checkpoint restoration."
+      "coverage": "Seven cases on each of Linux .NET 8 and Windows .NET Framework verify reuse and discard across six valid map sizes, including 10,000 and 10,001 keys, and checkpoint restoration.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Formats.Cbor.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Formats.Cbor.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133284",
       "issue": "https://github.com/marius-bughiu/runtime/issues/2",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "d0f35cb6096b34bd69c58daf9563daed2c8d0f82",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49651374266",
       "job": "regression (ubuntu-24.04)",
       "step": "Run the submitted test against the Linux implementation",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/d0f35cb6096b34bd69c58daf9563daed2c8d0f82/src/libraries/System.Security.Cryptography/tests/openssl-ocsp/verify.c",
-      "coverage": "The native shim fixture and 26 managed revocation cases passed on each of Ubuntu 22.04/OpenSSL 3.0.2 and Ubuntu 24.04/OpenSSL 3.0.13. Coverage includes ordinary no-result handling and valid delegated OCSP signing."
+      "coverage": "The native shim fixture and 26 managed revocation cases passed on each of Ubuntu 22.04/OpenSSL 3.0.2 and Ubuntu 24.04/OpenSSL 3.0.13. Coverage includes ordinary no-result handling and valid delegated OCSP signing.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "51 packaged runtime regression cases passed, including DelegatedOcspResponder_ValidStatusWithAdditionalChainCandidate. The test host loaded System.Security.Cryptography.dll, libSystem.Security.Cryptography.Native.OpenSsl.so."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "libSystem.Security.Cryptography.Native.OpenSsl.so is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133285",
       "issue": "https://github.com/marius-bughiu/runtime/issues/3",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "88cb49a393a6c297781512712d9abf04f3643007",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611837355",
       "job": "test",
       "step": "Build and verify the .NET 8 source",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/88cb49a393a6c297781512712d9abf04f3643007/src/libraries/System.IO.Compression/tests/ZipArchive/zip_ReadTests.cs#L116",
-      "coverage": "Eighteen product tests on .NET 8 cover stored-entry read bounds, compression-method length selection, and ZIP64 field parsing."
+      "coverage": "Eighteen product tests on .NET 8 cover stored-entry read bounds, compression-method length selection, and ZIP64 field parsing.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "18 packaged runtime regression cases passed, including StoredEntry_StopsAtDeclaredLength. The test host loaded System.IO.Compression.dll."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "18 packaged runtime regression cases passed, including StoredEntry_StopsAtDeclaredLength. The test host loaded System.IO.Compression.dll."
+        }
+      }
     },
     {
       "id": "CVE-2026-133286",
       "issue": "https://github.com/marius-bughiu/runtime/issues/4",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "b2cf91789637cdc004ededd796e601210fbe0937",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611615591",
       "job": "test",
       "step": "Build and verify the .NET 8 source",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/b2cf91789637cdc004ededd796e601210fbe0937/src/libraries/System.Security.Cryptography.Cose/tests/CoseHeaderLabelTests.cs",
-      "coverage": "The complete header-label suite checks integer and string hash behavior on .NET 8 and the net462 build on Windows .NET Framework."
+      "coverage": "The complete header-label suite checks integer and string hash behavior on .NET 8 and the net462 build on Windows .NET Framework.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Security.Cryptography.Cose.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Security.Cryptography.Cose.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133287",
       "issue": "https://github.com/marius-bughiu/runtime/issues/5",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "774cd09604df9707fe495caf1e7b863ea49667af",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612020321",
       "job": "test",
       "step": "Build the Windows implementation and run the focused regression",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/774cd09604df9707fe495caf1e7b863ea49667af/src/libraries/System.Net.Http.WinHttpHandler/tests/UnitTests/WinHttpHandlerTest.cs",
-      "coverage": "Windows exercises the rebuilt handler using in-memory redirect callbacks and an unsent native request, checking its authentication-state and automatic-logon settings."
+      "coverage": "Windows exercises the rebuilt handler using in-memory redirect callbacks and an unsent native request, checking its authentication-state and automatic-logon settings.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Net.Http.WinHttpHandler.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "System.Net.Http.WinHttpHandler.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133288",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/1",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "87a1f2a4e32f7a895aa3fa169bdb68f678a02f58",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653514026",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/87a1f2a4e32f7a895aa3fa169bdb68f678a02f58/src/Servers/IIS/IIS/test/IISExpress.FunctionalTests/OutOfProcess/WebSocketLifetimeTests.cs",
       "job": "iis-express",
       "step": "Verify the normal close against the built module",
-      "coverage": "A normal IIS Express WebSocket close on the locally built x64 out-of-process module observes handler ownership and destruction. The same run compiles the module and exercises the native close ownership tests."
+      "coverage": "A normal IIS Express WebSocket close on the locally built x64 out-of-process module observes handler ownership and destruction. The same run compiles the module and exercises the native close ownership tests.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "aspnetcorev2_outofprocess.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869446879",
+          "job": "Windows IIS module lifetime",
+          "step": "Verify normal WebSocket closure through the released out-of-process module",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/fork-release/test-iis-companion.ps1",
+          "coverage": "The worker loaded the candidate x64 IIS handler (7174eb4c1bd6061c4969d9ce4c7742c6d6d00ae0da55f31b0ee766dd941d8e43); one normal WebSocket close produced one completed native handler lifetime."
+        }
+      }
     },
     {
       "id": "CVE-2026-133289",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/2",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "9fe3bd5414b75764d79c268d8df65f900de1166c",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519176",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/9fe3bd5414b75764d79c268d8df65f900de1166c/src/Identity/test/Identity.Test/UpperInvariantLookupNormalizerTest.cs",
       "job": ".NET 8 Identity lookup normalization",
       "step": "Run the regression tests",
-      "coverage": "Checks invariant normalization of ordinary names and email addresses using the compiled .NET 8 Identity source. The workflow also runs the net462 and netstandard2.0 builds on Windows."
+      "coverage": "Checks invariant normalization of ordinary names and email addresses using the compiled .NET 8 Identity source. The workflow also runs the net462 and netstandard2.0 builds on Windows.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "6 named cases of Microsoft.AspNetCore.Identity.Test.UpperInvariantLookupNormalizerTest.NormalizationCompatibilityOptionAppliesToNamesAndEmails passed with Microsoft.Extensions.Identity.Core.dll SHA-256 b28aa3bfa21cbb15f15c55ef571f4deb9ff0115dcbfc9942691c73d61788a590 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "6 named cases of Microsoft.AspNetCore.Identity.Test.UpperInvariantLookupNormalizerTest.NormalizationCompatibilityOptionAppliesToNamesAndEmails passed with Microsoft.Extensions.Identity.Core.dll SHA-256 68f902164db6ff850ced89f536f2b9f7dd86042d2c9809173934343d1715c6d5 in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133290",
       "issue": "https://github.com/marius-bughiu/runtime/issues/6",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "67b420f4a0a1449f493eef339909e5c260d40b9f",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612138617",
       "job": "test",
       "step": "Test the rebuilt managed and native libraries",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/67b420f4a0a1449f493eef339909e5c260d40b9f/src/libraries/System.Net.Security/tests/FunctionalTests/NegotiateAuthenticationKerberosTest.cs",
-      "coverage": "The rebuilt managed library and native GSS shim exercise PAC claim parsing and ordinary Kerberos authentication with a local MIT KDC on Linux."
+      "coverage": "The rebuilt managed library and native GSS shim exercise PAC claim parsing and ordinary Kerberos authentication with a local MIT KDC on Linux.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "2 packaged runtime regression cases passed, including Loopback_Success. The test host loaded System.Net.Security.dll, libSystem.Net.Security.Native.so."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "libSystem.Net.Security.Native.so is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133291",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/3",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "1cc428d09a917e64f14a3a3fa0e3cb0ea767345a",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525800",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/1cc428d09a917e64f14a3a3fa0e3cb0ea767345a/src/Mvc/Mvc.Formatters.Xml/test/DependencyInjection/XmlSerializerMvcOptionsSetupTest.cs",
       "job": ".NET 8 MVC XML validation",
       "step": "Run the regression tests",
-      "coverage": "Exercises MVC XML serializer validation with ordinary concrete XML nodes and confirms unrelated property validation still runs."
+      "coverage": "Exercises MVC XML serializer validation with ordinary concrete XML nodes and confirms unrelated property validation still runs.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "1 named cases of Microsoft.Extensions.DependencyInjection.XmlSerializerMvcOptionsSetupTest.XmlSerializerValidationSkipsChildrenOfConcreteXmlNodesAndReportsOtherErrors passed with Microsoft.AspNetCore.Mvc.Formatters.Xml.dll SHA-256 a54a26a1d120507f04cef2ef980108544341744143b25d1ae0f89a63be8eee15 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "1 named cases of Microsoft.Extensions.DependencyInjection.XmlSerializerMvcOptionsSetupTest.XmlSerializerValidationSkipsChildrenOfConcreteXmlNodesAndReportsOtherErrors passed with Microsoft.AspNetCore.Mvc.Formatters.Xml.dll SHA-256 af5d75cea336fc9b0c72fc8e4a9a12bae7a02b92a00ef5fc9b066099ab05c969 in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133292",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/4",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "b10a2e68d0aac5a41099ea66dcb657b9e5a4099c",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525259",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/b10a2e68d0aac5a41099ea66dcb657b9e5a4099c/src/Mvc/Mvc.NewtonsoftJson/test/NewtonsoftJsonInputFormatterTest.cs",
       "job": ".NET 8 MVC Newtonsoft.Json error handling",
       "step": "Run the regression tests",
-      "coverage": "Exercises the compiled MVC Newtonsoft formatter with ordinary configured validation limits, including cancellation of deserialization and the model-state error paths."
+      "coverage": "Exercises the compiled MVC Newtonsoft formatter with ordinary configured validation limits, including cancellation of deserialization and the model-state error paths.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "Microsoft.AspNetCore.Mvc.NewtonsoftJson.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "Microsoft.AspNetCore.Mvc.NewtonsoftJson.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133293",
       "issue": "https://github.com/marius-bughiu/runtime/issues/7",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "3e2af908708f328afbf446eebb02cb496056a65a",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611970523",
       "job": "test",
       "step": "Build the Windows implementation and run the focused regression",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/3e2af908708f328afbf446eebb02cb496056a65a/src/libraries/System.Net.Sockets/tests/FunctionalTests/SendPacketsAsync.cs",
-      "coverage": "Windows exercises actual sockets send-packet cases, pin ownership before event-args disposal, and file-handle and buffer cleanup after an injected setup exception."
+      "coverage": "Windows exercises actual sockets send-packet cases, pin ownership before event-args disposal, and file-handle and buffer cleanup after an injected setup exception.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "The corrected asynchronous socket ownership implementation is Windows-specific. The packaged Unix SocketAsyncContext and a normal loopback send were verified, with the Windows-specific send state absent."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "2 packaged runtime regression cases passed, including NativePacketMemory_IsUnpinnedAfterCompletion. The test host loaded System.Net.Sockets.dll."
+        }
+      }
     },
     {
       "id": "CVE-2026-133295",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/5",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "d46cf185ed553dcac12610bac73582abbdcd0857",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653518916",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/d46cf185ed553dcac12610bac73582abbdcd0857/src/Grpc/JsonTranscoding/test/Microsoft.AspNetCore.Grpc.JsonTranscoding.Tests/ConverterTests/JsonConverterReadTests.cs",
       "job": ".NET 8 gRPC JSON Any conversion",
       "step": "Run the regression tests",
-      "coverage": "Exercises the source-built converter on nine ordinary protobuf Any cases, including nested message round trip, streamed application fields and original input semantics."
+      "coverage": "Exercises the source-built converter on nine ordinary protobuf Any cases, including nested message round trip, streamed application fields and original input semantics.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "Microsoft.AspNetCore.Grpc.JsonTranscoding.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869411991",
+          "job": "scope",
+          "step": "Verify optional and Unix-only binaries are absent from the packaged Windows SDK",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "Microsoft.AspNetCore.Grpc.JsonTranscoding.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-win-x64.zip SDK archive."
+        }
+      }
     },
     {
       "id": "CVE-2026-133296",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/6",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "c5bb078fa657dabffdd8f14fab22cfb45ce232aa",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49642161839",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/c5bb078fa657dabffdd8f14fab22cfb45ce232aa/src/Servers/Kestrel/Core/test/StreamRequestBodyDataRateLimiterTest.cs",
       "job": "kestrel",
       "step": "Test clock-based accounting for both protocols",
-      "coverage": "Exercises per-stream HTTP/2 and HTTP/3 read accounting against a manual clock. A separate step in the same run verifies ordinary cancellation, sibling responses and connection reuse."
+      "coverage": "Exercises per-stream HTTP/2 and HTTP/3 read accounting against a manual clock. A separate step in the same run verifies ordinary cancellation, sibling responses and connection reuse.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "2 named cases of Microsoft.AspNetCore.Server.Kestrel.Core.Tests.StreamRequestBodyDataRateLimiterTest.TracksOnlyAwaitingReadsAcrossHeartbeatBoundaries passed with Microsoft.AspNetCore.Server.Kestrel.Core.dll SHA-256 a558373a15bf66ed73acbaef49581b219b1af8584238585c2ebf49bf8888a2b7 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "2 named cases of Microsoft.AspNetCore.Server.Kestrel.Core.Tests.StreamRequestBodyDataRateLimiterTest.TracksOnlyAwaitingReadsAcrossHeartbeatBoundaries passed with Microsoft.AspNetCore.Server.Kestrel.Core.dll SHA-256 972c888a356df9ce1b303ea3120dd47123bb295c209f333b68ccb358e1b6f257 in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133297",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/7",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "7d64a9a5612bd4a670f8595e5315ec771c6c327d",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519051",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/7d64a9a5612bd4a670f8595e5315ec771c6c327d/src/Components/Server/test/Circuits/RemoteRendererTest.cs",
       "job": ".NET 8 Blazor render batch lifetime",
       "step": "Run the regression tests",
-      "coverage": "Checks render-batch buffer ownership through pending sends and their completion. The same workflow verifies SignalR reconnect sequencing."
+      "coverage": "Checks render-batch buffer ownership through pending sends and their completion. The same workflow verifies SignalR reconnect sequencing.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "4 named cases of Microsoft.AspNetCore.Components.Web.Rendering.RemoteRendererTest.RetiredBatchReturnsBufferAfterBothSendsComplete passed with Microsoft.AspNetCore.Components.Server.dll SHA-256 11f85ade4008d65b62f90ce7743c61e0e09ec12c7a304e84c613bb7a83117a07 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "4 named cases of Microsoft.AspNetCore.Components.Web.Rendering.RemoteRendererTest.RetiredBatchReturnsBufferAfterBothSendsComplete passed with Microsoft.AspNetCore.Components.Server.dll SHA-256 c9f2d39778cafdd8e080c42e4bee0d26f7ad8f22d9e00f89aea683143bfb4e47 in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133298",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/8",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "a2a00a16837fe2035211198cbb256a2c4be57c38",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513803",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/a2a00a16837fe2035211198cbb256a2c4be57c38/src/Mvc/test/Mvc.IntegrationTests/CollectionModelBinderIntegrationTest.cs",
       "job": "regression",
       "step": "Run Microsoft.AspNetCore.Mvc.IntegrationTests",
-      "coverage": "Checks MVC binding and validation of ordinary indexed collections using the actual integration pipeline and collection binder tests."
+      "coverage": "Checks MVC binding and validation of ordinary indexed collections using the actual integration pipeline and collection binder tests.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "1 named cases of Microsoft.AspNetCore.Mvc.IntegrationTests.CollectionModelBinderIntegrationTest.CollectionModelBinder_ValidatesBothAddressesAfterNormalizingTheirIndexes passed with Microsoft.AspNetCore.Mvc.Core.dll SHA-256 33d6fbb305bf29191ba77207fdab0d1b22fb760cbc9d6b7b4e574daa67a86417 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "1 named cases of Microsoft.AspNetCore.Mvc.IntegrationTests.CollectionModelBinderIntegrationTest.CollectionModelBinder_ValidatesBothAddressesAfterNormalizingTheirIndexes passed with Microsoft.AspNetCore.Mvc.Core.dll SHA-256 4b02055a8f37abc0bfb98100ffa87cbffb3e90d61269e4c189239a3728fe7e5f in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133299",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/9",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "8bedc3897604ee5aa154750c5537dfebbe92be2c",
       "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513833",
       "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/8bedc3897604ee5aa154750c5537dfebbe92be2c/src/SignalR/common/Http.Connections/test/HttpConnectionDispatcherTests.cs",
       "job": "regression",
       "step": "Run Microsoft.AspNetCore.Http.Connections.Tests",
-      "coverage": "Checks eight SignalR send-loop and reconnect cases, including previous reader completion and sending through the replacement connection."
+      "coverage": "Checks eight SignalR send-loop and reconnect cases, including previous reader completion and sending through the replacement connection.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872376870",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-aspnet-in-linux-sdk.yml",
+          "coverage": "1 named cases of Microsoft.AspNetCore.Http.Connections.Tests.HttpConnectionDispatcherTests.StatefulReconnectCompletesPreviousPipeAndSendsOnReplacement passed with Microsoft.AspNetCore.Http.Connections.dll SHA-256 b7827372613f2e807918a307594cfa11b4dfa661243993a89bdf9d9f5200e2b0 in the test host."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869365478",
+          "job": "regressions / Packaged ASP.NET Core regressions",
+          "step": "Verify the reviewed ASP.NET Core cases against the packaged framework",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-aspnet-in-windows-sdk.yml",
+          "coverage": "1 named cases of Microsoft.AspNetCore.Http.Connections.Tests.HttpConnectionDispatcherTests.StatefulReconnectCompletesPreviousPipeAndSendsOnReplacement passed with Microsoft.AspNetCore.Http.Connections.dll SHA-256 7d5f42516bbcf127d57f295ebe876b8abca27583f5f946875c9d8a05bd96a653 in the test host."
+        }
+      }
     },
     {
       "id": "CVE-2026-133301",
       "issue": "https://github.com/marius-bughiu/runtime/issues/8",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "06d6d7dc5c3a4747cdb07745585628efee5998c4",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49650401159",
       "job": "regression",
       "step": "Run the submitted test against the Linux implementation",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/06d6d7dc5c3a4747cdb07745585628efee5998c4/src/libraries/System.Net.Security/tests/FunctionalTests/TransportContextTest.cs#L391",
-      "coverage": "The rebuilt .NET 8 SslStream passes 12 Linux and seven Windows endpoint-binding cases, including ordinary server-authenticated and mutual TLS and supported certificate signature algorithms."
+      "coverage": "The rebuilt .NET 8 SslStream passes 12 Linux and seven Windows endpoint-binding cases, including ordinary server-authenticated and mutual TLS and supported certificate signature algorithms.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "6 packaged runtime regression cases passed, including EndpointBinding_RequiresAuthenticatedStream. The test host loaded System.Net.Security.dll."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "6 packaged runtime regression cases passed, including EndpointBinding_RequiresAuthenticatedStream. The test host loaded System.Net.Security.dll."
+        }
+      }
     },
     {
       "id": "CVE-2026-133302",
@@ -210,24 +516,68 @@
     {
       "id": "CVE-2026-135352",
       "issue": "https://github.com/marius-bughiu/runtime/issues/9",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
       "job": "package",
       "step": "Verify the shipped Windows dependency and open its native API",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
-      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "msquic.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "1 packaged runtime regression cases passed, including QuicStreamTests.BasicTest. The test host loaded System.Net.Quic.dll, System.Net.Security.dll, msquic.dll."
+        }
+      }
     },
     {
       "id": "CVE-2026-136567",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/1",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "a13801c92dc72d1f2e33cb5736675463e6fbdb97",
       "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49611371178",
       "job": "regression",
       "step": "Build the fork's test project and run its mapping regressions",
       "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/a13801c92dc72d1f2e33cb5736675463e6fbdb97/test/NuGet.Core.Tests/NuGet.Configuration.Test/PackageSourceMappingCultureTests.cs",
-      "coverage": "The configuration test project passed the package source mapping and culture regression suite. The same workflow verified restore using the compiled NuGet configuration assembly in a private SDK."
+      "coverage": "The configuration test project passed the package source mapping and culture regression suite. The same workflow verified restore using the compiled NuGet configuration assembly in a private SDK.",
+      "integrations": {
+        "sdk": {
+          "commit": "cdfb9d87e909c5f01f1f8ae8c145738c732bfb4e",
+          "test": "https://github.com/marius-bughiu/sdk/actions/runs/49846114371",
+          "job": "verify / Packaged NuGet regressions",
+          "step": "Verify package source mapping against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/sdk/blob/cdfb9d87e909c5f01f1f8ae8c145738c732bfb4e/.github/workflows/verify-nuget-in-toolset.yml",
+          "coverage": "89 named mapping regression cases passed against the packaged NuGet.Configuration.dll (SHA-256 3cd0029ba210eb0ba8df5e88a485da14d87eb5aa6fe22b564330f692374f64b7)."
+        },
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872366222",
+          "job": "regressions / Packaged NuGet regressions",
+          "step": "Verify package source mapping against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-nuget-in-linux-sdk.yml",
+          "coverage": "89 named mapping regression cases passed against the packaged NuGet.Configuration.dll (SHA-256 bc961c9019e7e99a3fcbca76798232e114b588dceaff1c480a4eddf28170689b)."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869312518",
+          "job": "regressions / Packaged NuGet regressions",
+          "step": "Verify package source mapping against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-nuget-in-windows-sdk.yml",
+          "coverage": "89 named mapping regression cases passed against the packaged NuGet.Configuration.dll (SHA-256 3cd0029ba210eb0ba8df5e88a485da14d87eb5aa6fe22b564330f692374f64b7)."
+        }
+      }
     },
     {
       "id": "CVE-2026-136568",
@@ -239,13 +589,31 @@
     {
       "id": "CVE-2026-136570",
       "issue": "https://github.com/marius-bughiu/runtime/issues/10",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "98638d875250f60630b6929acc8728036def1d5e",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611727300",
       "job": "test",
       "step": "Build and verify the .NET 8 source",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/98638d875250f60630b6929acc8728036def1d5e/src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/CacheTests.cs",
-      "coverage": "Twelve .NET 8 cases verify retention limits in property, constructor-parameter and flags-enum caches with normal ASCII, UTF-8, escaped and recognized long names."
+      "coverage": "Twelve .NET 8 cases verify retention limits in property, constructor-parameter and flags-enum caches with normal ASCII, UTF-8, escaped and recognized long names.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872354754",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-runtime-in-linux-sdk.yml",
+          "coverage": "12 packaged runtime regression cases passed, including UnmappedPropertyCache_. The test host loaded System.Text.Json.dll."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "12 packaged runtime regression cases passed, including UnmappedPropertyCache_. The test host loaded System.Text.Json.dll."
+        }
+      }
     },
     {
       "id": "CVE-2026-136572",
@@ -271,36 +639,96 @@
     {
       "id": "CVE-2026-139922",
       "issue": "https://github.com/marius-bughiu/runtime/issues/11",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
       "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
       "job": "package",
       "step": "Verify the shipped Windows dependency and open its native API",
       "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
-      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture.",
+      "integrations": {
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872389397",
+          "job": "scope",
+          "step": "Verify optional and Windows-only binaries are absent from the packaged Linux SDK",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-forever-platform-scope.yml",
+          "coverage": "msquic.dll is absent from the verified dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz SDK archive."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869663668",
+          "job": "regressions / Packaged runtime regressions",
+          "step": "Verify installed runtime advisory contracts",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-runtime-in-windows-sdk.yml",
+          "coverage": "1 packaged runtime regression cases passed, including QuicStreamTests.BasicTest. The test host loaded System.Net.Quic.dll, System.Net.Security.dll, msquic.dll."
+        }
+      }
     },
     {
       "id": "GHSA-hq73-g22q-j6rf",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/2",
-      "disposition": "pending",
+      "disposition": "fixed",
       "commit": "0980bb4b83c763048e80aa082620a4a9a5a7b35b",
       "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49648365706",
       "job": "regression",
       "step": "Build the fork's test project and run its credentials regressions",
       "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/0980bb4b83c763048e80aa082620a4a9a5a7b35b/test/NuGet.Core.Tests/NuGet.Protocol.Tests/HttpSource/PackageSourceCredentialScopeTests.cs",
-      "coverage": "The NuGet.Protocol test project verified the package source credential scope and its handler integration on .NET 8."
+      "coverage": "The NuGet.Protocol test project verified the package source credential scope and its handler integration on .NET 8.",
+      "integrations": {
+        "sdk": {
+          "commit": "cdfb9d87e909c5f01f1f8ae8c145738c732bfb4e",
+          "test": "https://github.com/marius-bughiu/sdk/actions/runs/49846114371",
+          "job": "verify / Packaged NuGet regressions",
+          "step": "Verify source credential scope against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/sdk/blob/cdfb9d87e909c5f01f1f8ae8c145738c732bfb4e/.github/workflows/verify-nuget-in-toolset.yml",
+          "coverage": "24 named credentials regression cases passed against the packaged NuGet.Protocol.dll (SHA-256 6abf270dfa58e8c3f132a3550c09cd5bbb019611fd107260710a8e04eacd4d16)."
+        },
+        "dotnet": {
+          "commit": "3a039d792bdd3a73710a3c77e9c6211e7443ee94",
+          "test": "https://github.com/marius-bughiu/dotnet/actions/runs/49872366222",
+          "job": "regressions / Packaged NuGet regressions",
+          "step": "Verify source credential scope against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/dotnet/blob/3a039d792bdd3a73710a3c77e9c6211e7443ee94/.github/workflows/verify-nuget-in-linux-sdk.yml",
+          "coverage": "24 named credentials regression cases passed against the packaged NuGet.Protocol.dll (SHA-256 72d1dfce76746b9206c8f32724a5a8d6d5be64f6f9ef29993dd97bb986fb3819)."
+        },
+        "installer": {
+          "commit": "5e99afdad19ecbccd125b93a262d552d18fe05d7",
+          "test": "https://github.com/marius-bughiu/installer/actions/runs/49869312518",
+          "job": "regressions / Packaged NuGet regressions",
+          "step": "Verify source credential scope against the packaged NuGet assemblies",
+          "test_source": "https://github.com/marius-bughiu/installer/blob/5e99afdad19ecbccd125b93a262d552d18fe05d7/.github/workflows/verify-nuget-in-windows-sdk.yml",
+          "coverage": "24 named credentials regression cases passed against the packaged NuGet.Protocol.dll (SHA-256 6abf270dfa58e8c3f132a3550c09cd5bbb019611fd107260710a8e04eacd4d16)."
+        }
+      }
     }
   ],
   "candidates": {
-    "dotnet": null,
-    "runtime": null,
-    "aspnetcore": {
-      "build": 49832887142,
-      "preview": 49834270271,
-      "inventory_sha256": "88dfd4a232bd170249f5576f3cd1e8de1b5bc5a2e8295c909b94ec40ac726cf5"
+    "dotnet": {
+      "build": 49858561161,
+      "preview": 49872095479,
+      "inventory_sha256": "19d09ba6c958ccc4a9231dc40727904e18662b39924115ef50ee1b08ec3f81d9"
     },
-    "sdk": null,
-    "installer": null,
+    "runtime": {
+      "build": 49841681984,
+      "preview": 49846906556,
+      "inventory_sha256": "2ebdc4fcd365483a8a0edd3d15b03373be74a26bb33db91f021c20f4de85ce1a"
+    },
+    "aspnetcore": {
+      "build": 49852658224,
+      "preview": 49854321475,
+      "inventory_sha256": "9ac314ea8e80957902ce52315d92244cefb79fbe54a0eb2775a2318bed17c8ba"
+    },
+    "sdk": {
+      "build": 49843977694,
+      "preview": 49846137969,
+      "inventory_sha256": "0899efb37d467b089f728ec848bfe29e85f8b6be65c2f5903a2a42c486e3a031"
+    },
+    "installer": {
+      "build": 49866984618,
+      "preview": 49869290045,
+      "inventory_sha256": "a102be3876154152de31ac518e2e62c54dbfffad09b5bc6404e8e14c8bbca3f5"
+    },
     "NuGet.Client": {
       "build": 49830070676,
       "preview": 49831556178,
