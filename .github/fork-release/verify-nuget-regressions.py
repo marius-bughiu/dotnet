@@ -81,7 +81,8 @@ def verify(args, work):
             project, library, filter_expression, required_test, minimum = TESTS[group]
             project_root = path / project
             command(build, ["build", project_root / (project + ".csproj"),
-                           "-p:NETCoreTargetFramework=net8.0", "-p:TargetFrameworksExeForSigning=net8.0",
+                           "-p:NETCoreTargetFramework=net8.0", "-p:TargetFrameworksExe=net8.0",
+                           "-p:TargetFrameworksExeForSigning=net8.0",
                            "-p:BuildNumber=3", "-p:NuGetAudit=false"], cwd=source)
             output = project_root / "bin/Debug/net8.0"
             exact = output / (library + ".dll")
