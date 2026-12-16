@@ -270,7 +270,7 @@
   },
   "sdk_servicing": {
     "repository": "marius-bughiu/sdk",
-    "commit": "0e3b78d9393ca42366f5d7c2923dc020a3ce7371",
+    "commit": "cdfb9d87e909c5f01f1f8ae8c145738c732bfb4e",
     "files": {
       ".github/fork-release/format-project-graph.patch": "14dca9457db6c90e7212ce4cb93df2c553e01dea",
       "src/Layout/redist/trustedroots/codesignctl.pem": "f9284b83a20c8fc7636acc3788d5ebe0bd30afd0",

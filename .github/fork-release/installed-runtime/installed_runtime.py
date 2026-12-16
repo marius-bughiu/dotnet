@@ -38,7 +38,8 @@ def cases():
                'Zip64SingleField_', 'Zip64ExtendedFields_'], 18, ['System.IO.Compression.dll']),
         group([8], SECURITY, TFM,
               ['EndpointBinding_RequiresAuthenticatedStream','EndpointBinding_MatchesOnBothEndsOfServerAuthenticatedStream',
-               'EndpointBinding_MutualTlsUsesServerCertificateAfterCallerDisposal'], 3, ['System.Net.Security.dll']),
+               'EndpointBinding_MutualTlsUsesServerCertificateAfterCallerDisposal',
+               'SslStream_NegotiateClientCertificate_IsMutuallyAuthenticatedCorrect'], 6, ['System.Net.Security.dll']),
         group([10], 'System.Text.Json/tests/System.Text.Json.Tests/System.Text.Json.Tests.csproj','net8.0',
               ['UnmappedPropertyCache_', 'MappedPropertyCache_LongNamesCanUseFastLookup', 'FlagsNameCache_HonorsLengthBoundary'],
               12, ['System.Text.Json.dll'])]
@@ -79,8 +80,10 @@ def verify_payload(archive, modules):
         name = name.replace('\\','/').removeprefix('./')
         names.add(name)
         if name.endswith('.deps.json'):
-            with op() as f: deps.update(k.split('/')[0].casefold() for k in json.load(f).get('libraries', {}))
-        if name.startswith(BITS) and name[len(BITS):] in modules:
+            with op() as f: data=f.read()
+            deps.update(k.split('/')[0].casefold() for k in json.loads(data).get('libraries', {}))
+            if name.startswith(BITS): hashes[name[len(BITS):]]=hashlib.sha256(data).hexdigest()
+        elif name.startswith(BITS):
             with op() as f: hashes[name[len(BITS):]] = digest(f)
     if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as z:
@@ -90,8 +93,17 @@ def verify_payload(archive, modules):
         with tarfile.open(archive, 'r|gz') as t:
             for entry in t:
                 if entry.isfile(): member(entry.name, lambda:t.extractfile(entry))
-    require(hashes.keys()==modules, f'Distribution missing required framework files: {modules - hashes.keys()}')
+    require(modules <= hashes.keys(), f'Distribution missing required framework files: {modules - hashes.keys()}')
     return names, deps, hashes
+
+
+def verify_installed(root, expected):
+    framework=root/BITS
+    files={p.relative_to(framework).as_posix():p for p in framework.rglob('*') if p.is_file()}
+    require(files.keys()==expected.keys(), 'Installed runtime and canonical archive have different file lists: '
+            f'{sorted(files.keys() ^ expected.keys())}')
+    for name,p in files.items():
+        require(filehash(p)==expected[name], f'Installed runtime differs from canonical archive: {name}')
 
 
 def open_quic(path):
@@ -126,17 +138,28 @@ def run_suite(g, root, source, scratch, hook, expected):
         cli_dir=(source/'artifacts/toolset/sdk.txt').read_text(encoding='utf-8-sig').strip()
         launcher=Path(cli_dir)/'dotnet.exe'
         require(launcher.is_file(), f'Pinned repository CLI not found: {launcher}')
-    references=root/'packs/Microsoft.NETCore.App.Ref'/VERSION/'ref/net8.0'
-    require((references/'System.Runtime.dll').is_file(), 'Missing installed reference pack')
+    references=scratch/'compiler-references'
+    # Apply the hook only to VSTest's testhost. The build also runs compiler
+    # processes on earlier frameworks that cannot load a net8 observation hook.
+    template=ET.parse(source/'eng/testing/.runsettings')
+    configuration=template.find('RunConfiguration')
+    require(configuration is not None, 'Missing repository VSTest configuration')
+    # The repository's default testhost is *also* a binary placement directory.
+    # Override only VSTest's host executable, leaving all build outputs in the checkout.
+    host=configuration.find('DotNetHostPath')
+    require(host is not None and host.text=='$$DOTNETHOSTPATH$$', 'Unexpected repository testhost template')
+    host.text=str(root/('dotnet.exe' if WINDOWS else 'dotnet'))
+    environment=ET.SubElement(configuration,'EnvironmentVariables')
+    for key,value in {'DOTNET_ROOT':root,'DOTNET_ROOT_X64':root,'DOTNET_MULTILEVEL_LOOKUP':'0',
+                      'DOTNET_STARTUP_HOOKS':hook,'FOREVER_TEST_RECEIPTS':observations,'FOREVER_TEST_ASSEMBLY':assembly}.items():
+        ET.SubElement(environment,key).text=str(value)
+    settings=folder/'observed.runsettings'
+    template.write(settings, encoding='utf-8', xml_declaration=True)
     args=[str(launcher), 'test',str(project),'-c','Release','-f',g['tfm'],'-p:UseLocalTargetingRuntimePack=false',
-          '-p:MicrosoftNetCoreAppRefPackRefDir='+str(references)+os.sep,'-p:NetCoreAppCurrentTestHostPath='+str(root)+os.sep,
+          '-p:MicrosoftNetCoreAppRefPackRefDir='+str(references)+os.sep,
+          '-p:RunSettingsInputFilePath='+str(settings),
           *g['properties'],'--filter',filter_,'--results-directory',str(folder),'--logger','trx;LogFileName=tests.trx']
-    # The .NET 8 test CLI treats an argument ending in .dll as a direct VSTest
-    # input, even inside --environment. Inherit the hook from the environment.
-    for k,v in {'DOTNET_ROOT':str(root),'DOTNET_ROOT_X64':str(root),'DOTNET_MULTILEVEL_LOOKUP':'0'}.items():
-        args+=['--environment',k+'='+v]
-    env={**os.environ,'DOTNET_STARTUP_HOOKS':str(hook),'FOREVER_TEST_RECEIPTS':str(observations),'FOREVER_TEST_ASSEMBLY':assembly}
-    subprocess.run(args,cwd=source,env=env,check=True)
+    subprocess.run(args,cwd=source,check=True)
     results=ET.parse(folder/'tests.trx').findall('.//{*}UnitTestResult')
     tests=[r.get('testName') for r in results]
     require(len(tests)>=g['minimum'] and all(r.get('outcome')=='Passed' for r in results), f'Incomplete tests: {tests}')
@@ -149,7 +172,8 @@ def run_suite(g, root, source, scratch, hook, expected):
             path=Path(fn)
             if path.name not in g['binaries']: continue
             require(path.resolve()==(root/BITS/path.name).resolve(), f'Unexpected testhost copy of {path.name}: {path}')
-            observed[path.name]=expected[path.name]
+            observed[path.name]=filehash(path)
+            require(observed[path.name]==expected[path.name], f'Loaded image differs from canonical archive: {path.name}')
     require(set(observed)==set(g['binaries']), f'Missing loaded product images: {set(g["binaries"])-observed.keys()}')
     return {'status':'passed','tests':tests,'test_count':len(tests),'loaded_sha256':observed}
 
@@ -175,7 +199,7 @@ def main():
     modules={'System.Private.CoreLib.dll','.version'}|{name for g in suites for name in g['binaries']}
     if not WINDOWS: modules.add('System.Net.Sockets.dll')
     names,deps,hashes=verify_payload(archive,modules)
-    for name,h in hashes.items(): require(filehash(root/BITS/name)==h,f'Installed file differs from canonical archive: {name}')
+    verify_installed(root,hashes)
     rows={}
     basenames={Path(name).name.casefold() for name in names}
     for issue,id_ in OPTIONAL.items():
@@ -192,6 +216,9 @@ def main():
         for i in [9,11]: rows[str(i)]={'status':'out-of-scope','reason':'The Linux SDK does not contain the Windows Schannel MsQuic binary.'}
     with tempfile.TemporaryDirectory() as temp:
         scratch=Path(temp).resolve()
+        references=root/'packs/Microsoft.NETCore.App.Ref'/VERSION/'ref/net8.0'
+        require((references/'System.Runtime.dll').is_file(), 'Missing installed reference pack')
+        shutil.copytree(references,scratch/'compiler-references')
         hookdir=scratch/'hook-source'; hookdir.mkdir()
         for name in ['StartupHook.cs','LoadedRuntime.csproj']: shutil.copy2(Path(__file__).with_name(name),hookdir/name)
         (hookdir/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>')
@@ -209,6 +236,7 @@ def main():
             rows['7']['loaded_sha256']={'System.Net.Sockets.dll':hashes['System.Net.Sockets.dll']}
         for g in suites:
             result=run_suite(g,root,source,scratch,scratch/'hook/LoadedRuntime.dll',hashes)
+            verify_installed(root,hashes)
             for i in g['issues']: rows[str(i)]=result
             print(f'Runtime issues {g["issues"]} passed {result["test_count"]} installed-product cases',flush=True)
     require(set(rows)==set(map(str,range(1,12))),'Missing runtime applicability record')

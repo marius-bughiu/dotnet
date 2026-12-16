@@ -28,4 +28,6 @@ The runtime fixture checkout uses its pinned .NET 8 build SDK to compile existin
 | 9, 11 | Verify the packaged Windows Schannel DLL is absent | Verify installed native digest and PE version, open and close its v2 API, and run the local QUIC stream test |
 | 10 | JSON property, constructor and flags-name cache contracts | Same tests |
 
+The TLS suite also runs the .NET 8 client-certificate selection fixture for runtime issue 31. It reuses client options over three ordinary local connections and covers the collection, callback, and explicitly selected certificate-context APIs.
+
 The Linux runner needs the runtime repository’s normal test prerequisites, including Python 3, Git, libssl, MIT GSS/Kerberos and ICU. On Ubuntu install `libkrb5-dev libssl-dev libicu-dev zlib1g-dev` and retain the standard GitHub runner toolchain. The tests use an in-process test KDC and ephemeral test certificates. Set a 60-minute job timeout. Runtime issue numbers are local to the runtime fork. Optional package results belong to the separate package consumers.
