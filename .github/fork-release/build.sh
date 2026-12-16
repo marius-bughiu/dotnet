@@ -25,6 +25,7 @@ if (( ${#archives[@]} != 1 )); then
 fi
 
 archive="$(pwd)/${archives[0]}"
+python3 .github/fork-release/verify-sdk-payloads.py "$archive"
 if [[ -f eng/ForeverRelease.props ]]; then
     read -r expected_runtime sdk_suffix expected_nuget nuget_assembly_build < <(python3 - <<'PYTHON'
 import xml.etree.ElementTree as ET
@@ -85,6 +86,7 @@ PYTHON
     if [[ -n "$expected_runtime" ]]; then
         cat > smoke/Program.cs <<'CSHARP'
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 string sdkHome = args[0];
 Version expectedVersion = Version.Parse(args[1]);
@@ -104,6 +106,30 @@ foreach (string assemblyName in assemblyNames)
     }
 }
 Console.WriteLine($"Verified the original NuGet assembly version {expectedVersion} across the SDK.");
+
+Assembly packaging = Assembly.LoadFrom(Path.Combine(sdkHome, "NuGet.Packaging.dll"));
+MethodInfo createFile = packaging.GetType("NuGet.Packaging.NuGetExtractionFileIO", throwOnError: true)!
+    .GetMethod("CreateFile", BindingFlags.Static | BindingFlags.NonPublic)!;
+string extracted = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+try
+{
+    using (FileStream stream = (FileStream)createFile.Invoke(null, [extracted])!)
+    {
+        const int getDescriptorFlags = 1;
+        const int closeOnExec = 1;
+        int flags = GetFileControlFlags(stream.SafeFileHandle.DangerousGetHandle().ToInt32(), getDescriptorFlags);
+        if (flags < 0 || (flags & closeOnExec) == 0)
+            throw new InvalidOperationException("The shipped NuGet extraction stream did not set close-on-exec.");
+        stream.WriteByte(42);
+    }
+    if (!File.ReadAllBytes(extracted).AsSpan().SequenceEqual(new byte[] { 42 }))
+        throw new InvalidOperationException("The shipped NuGet extraction stream did not preserve written content.");
+}
+finally { File.Delete(extracted); }
+Console.WriteLine("Verified normal extraction and close-on-exec in the packaged NuGet client.");
+
+[DllImport("libc", EntryPoint = "fcntl")]
+static extern int GetFileControlFlags(int fd, int command);
 CSHARP
         smoke_args=(-- "$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build")
     fi

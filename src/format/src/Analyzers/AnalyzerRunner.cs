@@ -95,17 +95,16 @@ namespace Microsoft.CodeAnalysis.Tools.Analyzers
 
             return;
 
+            // Visit each transitive dependency once using the solution's cached project graph.
             static bool AllReferencedProjectsLoaded(Project project)
             {
-                // Use mscorlib to represent Runtime references being loaded.
-                if (!project.MetadataReferences.Any(reference => reference.Display?.EndsWith("mscorlib.dll") == true))
-                {
-                    return false;
-                }
+                var solution = project.Solution;
+                var dependencies = solution.GetProjectDependencyGraph().GetProjectsThatThisProjectTransitivelyDependsOn(project.Id);
 
-                return project.ProjectReferences
-                    .Select(projectReference => project.Solution.GetProject(projectReference.ProjectId))
-                    .All(referencedProject => referencedProject != null && AllReferencedProjectsLoaded(referencedProject));
+                return dependencies.Prepend(project.Id)
+                    .Select(solution.GetProject)
+                    // Use mscorlib to represent Runtime references being loaded.
+                    .All(dependency => dependency != null && dependency.MetadataReferences.Any(reference => reference.Display?.EndsWith("mscorlib.dll") == true));
             }
         }
     }

@@ -1,26 +1,63 @@
 // Copyright (c) .NET Foundation. All rights reserved.
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+#if !NET8_0_OR_GREATER
 using System;
 using System.Diagnostics;
+#endif
 using System.IO;
+#if !NET8_0_OR_GREATER
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using NuGet.Common;
+#endif
 
 namespace NuGet.Packaging
 {
     internal static class NuGetExtractionFileIO
     {
+#if !NET8_0_OR_GREATER
         private static int _unixPermissions = Convert.ToInt32("766", 8);
         private static Lazy<Func<string, FileStream>> _createFileMethod =
             new Lazy<Func<string, FileStream>>(CreateFileMethodSelector);
+#endif
 
         internal static FileStream CreateFile(string path)
         {
+#if NET8_0_OR_GREATER
+            // Entry permissions are not restored to maintain backwards compatibility with .NET Core 1.x.
+            // (https://github.com/NuGet/Home/issues/4424)
+            // On .NET Core 1.x, all extracted files had default permissions of 766.
+            // The default on .NET Core 2.x has changed to 666.
+            // To avoid breaking executable files in existing packages (which don't have the x-bit set)
+            // we force the .NET Core 1.x default permissions.
+            if (!System.OperatingSystem.IsWindows())
+            {
+                // Match creat's write-only descriptor without restricting other processes from opening the file.
+                return new FileStream(
+                    path,
+                    new FileStreamOptions
+                    {
+                        Mode = FileMode.Create,
+                        Access = FileAccess.Write,
+                        Share = FileShare.ReadWrite | FileShare.Delete,
+                        UnixCreateMode =
+                            UnixFileMode.UserRead |
+                            UnixFileMode.UserWrite |
+                            UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead |
+                            UnixFileMode.GroupWrite |
+                            UnixFileMode.OtherRead |
+                            UnixFileMode.OtherWrite
+                    });
+            }
+            return File.Create(path);
+#else
             return _createFileMethod.Value(path);
+#endif
         }
 
+#if !NET8_0_OR_GREATER
         private static Func<string, FileStream> CreateFileMethodSelector()
         {
             // Entry permissions are not restored to maintain backwards compatibility with .NET Core 1.x.
@@ -166,5 +203,6 @@ namespace NuGet.Packaging
 
         [DllImport("libc", EntryPoint = "umask")]
         private static extern int PosixUMask(int mask);
+#endif
     }
 }

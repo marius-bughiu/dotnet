@@ -5,6 +5,8 @@ on:
     paths:
       - eng/ForeverRelease.props
       - .github/fork-release/build.sh
+      - .github/fork-release/verify-sdk-payloads.py
+      - src/format/**
       - .github/workflows/fork-build.yml
       - src/runtime/**
       - src/aspnetcore/**
