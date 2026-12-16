@@ -86,6 +86,7 @@ PYTHON
     smoke_args=()
     if [[ -n "$expected_runtime" ]]; then
         cat > smoke/Program.cs <<'CSHARP'
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -107,6 +108,13 @@ foreach (string assemblyName in assemblyNames)
     }
 }
 Console.WriteLine($"Verified the original NuGet assembly version {expectedVersion} across the SDK.");
+
+string formatter = Path.Combine(sdkHome, "DotnetTools", "dotnet-format", "dotnet-format.dll");
+AssemblyName formatterIdentity = AssemblyName.GetAssemblyName(formatter);
+if (formatterIdentity.Version != Version.Parse("8.1.13.7407") ||
+    Convert.ToHexString(formatterIdentity.GetPublicKeyToken() ?? []) != "31BF3856AD364E35" ||
+    FileVersionInfo.GetVersionInfo(formatter).FileVersion != "8.1.13.7407")
+    throw new InvalidOperationException($"Unexpected SDK formatter assembly or file version: {formatterIdentity.FullName}.");
 
 Assembly packaging = Assembly.LoadFrom(Path.Combine(sdkHome, "NuGet.Packaging.dll"));
 MethodInfo createFile = packaging.GetType("NuGet.Packaging.NuGetExtractionFileIO", throwOnError: true)!

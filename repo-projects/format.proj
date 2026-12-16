@@ -2,7 +2,8 @@
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
 
   <PropertyGroup>
-    <BuildCommand>$(ProjectDirectory)eng\common\build$(ShellExtension) $(StandardSourceBuildArgs)</BuildCommand>
+    <!-- Preserve the assembly and file versions of the formatter pinned by the SDK. -->
+    <BuildCommand>$(ProjectDirectory)eng\common\build$(ShellExtension) $(StandardSourceBuildArgs) /p:DotNetUseShippingVersions=true /p:OfficialBuildId=20251124.7</BuildCommand>
   </PropertyGroup>
 
   <ItemGroup>
