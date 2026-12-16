@@ -1,0 +1,101 @@
+name: Test the packaged ASP.NET Core framework
+on:
+  workflow_call:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      tooling_commit:
+        type: string
+        required: true
+      aspnet_commit:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  aspnet:
+    if: github.ref == 'refs/heads/release/8.0.1xx' && (github.repository == 'marius-bughiu/dotnet' || github.repository == 'marius-bughiu/installer')
+    name: Packaged ASP.NET Core regressions
+    runs-on: ${{ inputs.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out the reviewed release test tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/dotnet
+          ref: ${{ inputs.tooling_commit }}
+          path: release-tools
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - name: Check out the reviewed ASP.NET Core fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/aspnetcore
+          ref: ${{ inputs.aspnet_commit }}
+          path: aspnet-source
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.131
+            8.0.134
+      - name: Verify the exact servicing candidate build
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ inputs.build_run }}
+          INPUT_TAG: verify-aspnet-regressions
+        run: python release-tools/.github/fork-release/release.py source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact_id }}
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: candidate
+          merge-multiple: true
+      - name: Prepare the extracted or installed SDK
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ steps.candidate.outputs.commit }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          if ($env:SOURCE_COMMIT -ne $env:GITHUB_SHA) { throw 'Build and tested servicing sources differ.' }
+          $bootstrap = (Get-Command dotnet -CommandType Application).Source
+          if ($env:PLATFORM -eq 'windows') {
+            # Retain a separate copy of the upstream host, as installing the native SDK adds a new SDK to Program Files.
+            $upstream = Join-Path $env:RUNNER_TEMP 'bootstrap-dotnet'
+            Copy-Item -LiteralPath (Split-Path $bootstrap) -Destination $upstream -Recurse
+            $bootstrap = Join-Path $upstream 'dotnet.exe'
+            $archives = @(Get-ChildItem -LiteralPath candidate/files -File -Filter 'dotnet-sdk-*-win-x64.exe')
+            if ($archives.Count -ne 1) { throw 'Expected one native SDK installer.' }
+            $process = Start-Process -FilePath $archives[0].FullName -ArgumentList @('/install','/quiet','/norestart') -Wait -PassThru
+            if ($process.ExitCode -notin @(0,3010)) { throw "Windows SDK installation failed: $($process.ExitCode)" }
+            $target = Join-Path $env:ProgramFiles 'dotnet'
+          } elseif ($env:PLATFORM -eq 'linux') {
+            $archives = @(Get-ChildItem -LiteralPath candidate/files -File -Filter 'dotnet-sdk-*.tar.gz')
+            if ($archives.Count -ne 1) { throw 'Expected one Linux SDK archive.' }
+            $target = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'tested-aspnet-sdk')).FullName
+            & tar -xf $archives[0].FullName -C $target
+            if ($LASTEXITCODE) { throw 'SDK extraction failed.' }
+          } else { throw 'Unsupported SDK platform.' }
+          "BOOTSTRAP_DOTNET=$bootstrap" >> $env:GITHUB_ENV
+          "ASP_NET_SDK_ROOT=$target" >> $env:GITHUB_ENV
+      - name: Verify the reviewed ASP.NET Core cases against the packaged framework
+        shell: pwsh
+        run: |
+          python release-tools/.github/fork-release/installed-aspnet/test-installed-aspnet.py --aspnet-source aspnet-source --sdk-root $env:ASP_NET_SDK_ROOT --bootstrap-dotnet $env:BOOTSTRAP_DOTNET --results "$env:RUNNER_TEMP/installed-aspnet"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-aspnet-regressions-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-aspnet
+          if-no-files-found: error
+          retention-days: 7
