@@ -90,6 +90,11 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
+string executablePath = Path.GetFullPath(args[2]);
+if (Environment.ProcessPath != executablePath)
+    throw new InvalidOperationException($"Apphost process path was {Environment.ProcessPath}, expected {executablePath}.");
+Console.WriteLine("Verified the installed native apphost reports its own path.");
+
 string sdkHome = args[0];
 Version expectedVersion = Version.Parse(args[1]);
 string[] assemblyNames = ["NuGet.Configuration", "NuGet.Credentials", "NuGet.Packaging",
@@ -140,10 +145,11 @@ Console.WriteLine("Verified normal extraction and close-on-exec in the packaged 
 [DllImport("libc", EntryPoint = "fcntl")]
 static extern int GetFileControlFlags(int fd, int command);
 CSHARP
-        smoke_args=(-- "$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build")
+        smoke_args=("$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build" "$scratch/smoke/bin/Debug/net8.0/smoke")
     fi
     "$dotnet" restore smoke --configfile "$scratch/NuGet.Config"
-    "$dotnet" run --project smoke --no-restore "${smoke_args[@]}"
+    "$dotnet" build smoke --no-restore -p:UseAppHost=true
+    "$scratch/smoke/bin/Debug/net8.0/smoke" "${smoke_args[@]}"
 
     # Start an ordinary web application using the installed shared framework.
     "$dotnet" new web -f net8.0 -o web --no-restore

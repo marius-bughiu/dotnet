@@ -72,7 +72,15 @@ jobs:
           if ($env:PLATFORM -eq 'windows') {
             # Retain a separate copy of the upstream host, as installing the native SDK adds a new SDK to Program Files.
             $upstream = Join-Path $env:RUNNER_TEMP 'bootstrap-dotnet'
-            Copy-Item -LiteralPath (Split-Path $bootstrap) -Destination $upstream -Recurse
+            $bootstrapRoot = Split-Path $bootstrap
+            New-Item -ItemType Directory -Path $upstream, "$upstream/sdk" | Out-Null
+            Copy-Item -LiteralPath $bootstrap -Destination $upstream
+            foreach ($directory in @('host', 'shared', 'packs')) {
+              Copy-Item -LiteralPath "$bootstrapRoot/$directory" -Destination $upstream -Recurse
+            }
+            foreach ($sdk in @('8.0.131', '8.0.134')) {
+              Copy-Item -LiteralPath "$bootstrapRoot/sdk/$sdk" -Destination "$upstream/sdk" -Recurse
+            }
             $bootstrap = Join-Path $upstream 'dotnet.exe'
             $archives = @(Get-ChildItem -LiteralPath candidate/files -File -Filter 'dotnet-sdk-*-win-x64.exe')
             if ($archives.Count -ne 1) { throw 'Expected one native SDK installer.' }
