@@ -72,6 +72,22 @@ class TrainTests(unittest.TestCase):
         issues[url]["state_reason"]="not_planned"
         self.assertTrue(train.tracker_status(plan,{key},"2026",issues))
 
+    def test_release_tracker_checks_open_work_and_requires_reviewed_relationships(self):
+        advisory = "https://github.com/marius-bughiu/runtime/issues/1"
+        work = "https://github.com/marius-bughiu/installer/issues/2"
+        extra = "https://github.com/marius-bughiu/sdk/issues/5"
+        plan = {"advisories": [{"issue": advisory}], "release_tracker": {"number": 34, "work_items": [work]}}
+        children = [
+            {"html_url": advisory, "state": "closed"},
+            {"html_url": extra, "state": "open"},
+        ]
+        with patch.object(train, "api", return_value=children):
+            self.assertEqual(len(train.release_tracker_status(plan)), 2)
+            children.append({"html_url": work, "state": "closed"})
+            self.assertEqual(train.release_tracker_status(plan), [f"Open release work: {extra}"])
+            children[1]["state"] = "closed"
+            self.assertEqual(train.release_tracker_status(plan), [])
+
     def test_fix_needs_an_actual_regression_and_integration(self):
         repo="runtime"
         sha="a"*40

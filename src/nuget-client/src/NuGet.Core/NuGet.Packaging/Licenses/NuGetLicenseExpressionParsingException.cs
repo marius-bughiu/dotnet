@@ -18,7 +18,10 @@ namespace NuGet.Packaging.Licenses
         {
         }
 
+        // Preserve the existing protected serialization constructor for .NET 8 consumers.
+#pragma warning disable SYSLIB0051
         protected NuGetLicenseExpressionParsingException(SerializationInfo info, StreamingContext context) : base(info, context)
+#pragma warning restore SYSLIB0051
         {
         }
     }

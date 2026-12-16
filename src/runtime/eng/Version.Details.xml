@@ -218,9 +218,9 @@
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
       <Sha>8b1613bf9937d0f3b20090391d23dd34d9f9b9e8</Sha>
     </Dependency>
-    <Dependency Name="System.Runtime.TimeZoneData" Version="8.0.0-beta.26473.6">
+    <Dependency Name="System.Runtime.TimeZoneData" Version="8.0.0-beta.26554.4">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>8b1613bf9937d0f3b20090391d23dd34d9f9b9e8</Sha>
+      <Sha>5c7e018f66eb041889482a1b9aaf5dabd43f207c</Sha>
     </Dependency>
     <Dependency Name="System.Security.Cryptography.X509Certificates.TestData" Version="8.0.0-beta.26473.6">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>

@@ -51,6 +51,10 @@
     <PackageVersionVariableReference Include="$(ComponentsWebAssemblyProjectsRoot)Server\src\Microsoft.AspNetCore.Components.WebAssembly.Server.csproj" />
     <PackageVersionVariableReference Include="$(ComponentsWebAssemblyProjectsRoot)WebAssembly.Authentication\src\Microsoft.AspNetCore.Components.WebAssembly.Authentication.csproj" />
     <PackageVersionVariableReference Include="$(ComponentsWebAssemblyProjectsRoot)Authentication.Msal\src\Microsoft.Authentication.WebAssembly.Msal.csproj" />
+    <!-- These Microsoft package IDs have no matching Forever distribution on nuget.org. -->
+    <PackageVersionVariableReference Update="@(PackageVersionVariableReference)"
+        Condition="'$(AspNetCorePatchVersion)' &gt;= '1010'"
+        AdditionalProperties="PackageVersionForPackageVersionInfo=8.0.34" />
   </ItemGroup>
 
   <ItemGroup>

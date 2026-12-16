@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Net.Security;
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -145,10 +146,18 @@ internal static class MsQuicConfiguration
             "ConfigurationOpen failed");
         MsQuicSafeHandle configurationHandle = new MsQuicSafeHandle(handle, SafeHandleType.Configuration);
 
+        SslStreamCertificateContext? context = null;
         try
         {
+            if (certificate is X509Certificate2 cert && intermediates is null)
+            {
+                // Build the chain once. MsQuic cannot consume an OCSP staple.
+                context = CreateCertificateContext(null, cert, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
+                intermediates = context.IntermediateCertificates;
+            }
+
             QUIC_CREDENTIAL_CONFIG config = new QUIC_CREDENTIAL_CONFIG { Flags = flags };
-            config.Flags |= (MsQuicApi.UsesSChannelBackend ? QUIC_CREDENTIAL_FLAGS.NONE : QUIC_CREDENTIAL_FLAGS.USE_PORTABLE_CERTIFICATES);
+            config.Flags |= MsQuicApi.UsesSChannelBackend ? QUIC_CREDENTIAL_FLAGS.CACHE_ONLY_URL_RETRIEVAL : QUIC_CREDENTIAL_FLAGS.USE_PORTABLE_CERTIFICATES;
 
             if (cipherSuitesPolicy != null)
             {
@@ -227,9 +236,22 @@ internal static class MsQuicConfiguration
             configurationHandle.Dispose();
             throw;
         }
+        finally
+        {
+            if (context is not null)
+            {
+                ReleaseResources(context);
+            }
+        }
 
         return configurationHandle;
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = nameof(SslStreamCertificateContext.Create))]
+    private static extern SslStreamCertificateContext CreateCertificateContext(SslStreamCertificateContext? context, X509Certificate2 target, X509Certificate2Collection? additionalCertificates, bool offline, SslCertificateTrust? trust, bool noOcspFetch);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method)]
+    private static extern void ReleaseResources(SslStreamCertificateContext context);
 
     private static QUIC_ALLOWED_CIPHER_SUITE_FLAGS CipherSuitePolicyToFlags(CipherSuitesPolicy cipherSuitesPolicy)
     {

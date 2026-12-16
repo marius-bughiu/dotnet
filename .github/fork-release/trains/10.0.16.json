@@ -5,151 +5,324 @@
     {
       "id": "CVE-2026-118738",
       "issue": "https://github.com/marius-bughiu/diagnostics/issues/1",
-      "disposition": "pending"
+      "disposition": "fixed",
+      "commit": "d1fc82fd49b7722d60efbda933b3706a7c355257",
+      "test": "https://github.com/marius-bughiu/diagnostics/actions/runs/49650885863",
+      "job": "windows",
+      "step": "Build and test managed diagnostics asset selection",
+      "test_source": "https://github.com/marius-bughiu/diagnostics/blob/d1fc82fd49b7722d60efbda933b3706a7c355257/src/tests/Microsoft.Diagnostics.DebugServices.UnitTests/LocalAssetTests.cs",
+      "coverage": "Windows local diagnostics asset selection, validation, staging, and symbol-provider reuse passed all 33 tests. The same run compiled dotnet-dump and Windows x64 SOS. The preview excludes those Windows debugger tools."
     },
     {
       "id": "CVE-2026-128145",
       "issue": "https://github.com/marius-bughiu/runtime/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "e80252df67d4205b25fed36fcd676f56c876adf7",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49640440277",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/e80252df67d4205b25fed36fcd676f56c876adf7/src/libraries/System.Formats.Cbor/tests/Reader/CborReaderTests.Map.cs#L19",
+      "coverage": "Seven cases on each of Linux .NET 8 and Windows .NET Framework verify reuse and discard across six valid map sizes, including 10,000 and 10,001 keys, and checkpoint restoration."
     },
     {
       "id": "CVE-2026-133284",
       "issue": "https://github.com/marius-bughiu/runtime/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "d0f35cb6096b34bd69c58daf9563daed2c8d0f82",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49651374266",
+      "job": "regression (ubuntu-24.04)",
+      "step": "Run the submitted test against the Linux implementation",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/d0f35cb6096b34bd69c58daf9563daed2c8d0f82/src/libraries/System.Security.Cryptography/tests/openssl-ocsp/verify.c",
+      "coverage": "The native shim fixture and 26 managed revocation cases passed on each of Ubuntu 22.04/OpenSSL 3.0.2 and Ubuntu 24.04/OpenSSL 3.0.13. Coverage includes ordinary no-result handling and valid delegated OCSP signing."
     },
     {
       "id": "CVE-2026-133285",
       "issue": "https://github.com/marius-bughiu/runtime/issues/3",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "88cb49a393a6c297781512712d9abf04f3643007",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611837355",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/88cb49a393a6c297781512712d9abf04f3643007/src/libraries/System.IO.Compression/tests/ZipArchive/zip_ReadTests.cs#L116",
+      "coverage": "Eighteen product tests on .NET 8 cover stored-entry read bounds, compression-method length selection, and ZIP64 field parsing."
     },
     {
       "id": "CVE-2026-133286",
       "issue": "https://github.com/marius-bughiu/runtime/issues/4",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "b2cf91789637cdc004ededd796e601210fbe0937",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611615591",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/b2cf91789637cdc004ededd796e601210fbe0937/src/libraries/System.Security.Cryptography.Cose/tests/CoseHeaderLabelTests.cs",
+      "coverage": "The complete header-label suite checks integer and string hash behavior on .NET 8 and the net462 build on Windows .NET Framework."
     },
     {
       "id": "CVE-2026-133287",
       "issue": "https://github.com/marius-bughiu/runtime/issues/5",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "774cd09604df9707fe495caf1e7b863ea49667af",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612020321",
+      "job": "test",
+      "step": "Build the Windows implementation and run the focused regression",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/774cd09604df9707fe495caf1e7b863ea49667af/src/libraries/System.Net.Http.WinHttpHandler/tests/UnitTests/WinHttpHandlerTest.cs",
+      "coverage": "Windows exercises the rebuilt handler using in-memory redirect callbacks and an unsent native request, checking its authentication-state and automatic-logon settings."
     },
     {
       "id": "CVE-2026-133288",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "87a1f2a4e32f7a895aa3fa169bdb68f678a02f58",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653514026",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/87a1f2a4e32f7a895aa3fa169bdb68f678a02f58/src/Servers/IIS/IIS/test/IISExpress.FunctionalTests/OutOfProcess/WebSocketLifetimeTests.cs",
+      "job": "iis-express",
+      "step": "Verify the normal close against the built module",
+      "coverage": "A normal IIS Express WebSocket close on the locally built x64 out-of-process module observes handler ownership and destruction. The same run compiles the module and exercises the native close ownership tests."
     },
     {
       "id": "CVE-2026-133289",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "9fe3bd5414b75764d79c268d8df65f900de1166c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519176",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/9fe3bd5414b75764d79c268d8df65f900de1166c/src/Identity/test/Identity.Test/UpperInvariantLookupNormalizerTest.cs",
+      "job": ".NET 8 Identity lookup normalization",
+      "step": "Run the regression tests",
+      "coverage": "Checks invariant normalization of ordinary names and email addresses using the compiled .NET 8 Identity source. The workflow also runs the net462 and netstandard2.0 builds on Windows."
     },
     {
       "id": "CVE-2026-133290",
       "issue": "https://github.com/marius-bughiu/runtime/issues/6",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "67b420f4a0a1449f493eef339909e5c260d40b9f",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49612138617",
+      "job": "test",
+      "step": "Test the rebuilt managed and native libraries",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/67b420f4a0a1449f493eef339909e5c260d40b9f/src/libraries/System.Net.Security/tests/FunctionalTests/NegotiateAuthenticationKerberosTest.cs",
+      "coverage": "The rebuilt managed library and native GSS shim exercise PAC claim parsing and ordinary Kerberos authentication with a local MIT KDC on Linux."
     },
     {
       "id": "CVE-2026-133291",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/3",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "1cc428d09a917e64f14a3a3fa0e3cb0ea767345a",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525800",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/1cc428d09a917e64f14a3a3fa0e3cb0ea767345a/src/Mvc/Mvc.Formatters.Xml/test/DependencyInjection/XmlSerializerMvcOptionsSetupTest.cs",
+      "job": ".NET 8 MVC XML validation",
+      "step": "Run the regression tests",
+      "coverage": "Exercises MVC XML serializer validation with ordinary concrete XML nodes and confirms unrelated property validation still runs."
     },
     {
       "id": "CVE-2026-133292",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/4",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "b10a2e68d0aac5a41099ea66dcb657b9e5a4099c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653525259",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/b10a2e68d0aac5a41099ea66dcb657b9e5a4099c/src/Mvc/Mvc.NewtonsoftJson/test/NewtonsoftJsonInputFormatterTest.cs",
+      "job": ".NET 8 MVC Newtonsoft.Json error handling",
+      "step": "Run the regression tests",
+      "coverage": "Exercises the compiled MVC Newtonsoft formatter with ordinary configured validation limits, including cancellation of deserialization and the model-state error paths."
     },
     {
       "id": "CVE-2026-133293",
       "issue": "https://github.com/marius-bughiu/runtime/issues/7",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "3e2af908708f328afbf446eebb02cb496056a65a",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611970523",
+      "job": "test",
+      "step": "Build the Windows implementation and run the focused regression",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/3e2af908708f328afbf446eebb02cb496056a65a/src/libraries/System.Net.Sockets/tests/FunctionalTests/SendPacketsAsync.cs",
+      "coverage": "Windows exercises actual sockets send-packet cases, pin ownership before event-args disposal, and file-handle and buffer cleanup after an injected setup exception."
     },
     {
       "id": "CVE-2026-133295",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/5",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "d46cf185ed553dcac12610bac73582abbdcd0857",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653518916",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/d46cf185ed553dcac12610bac73582abbdcd0857/src/Grpc/JsonTranscoding/test/Microsoft.AspNetCore.Grpc.JsonTranscoding.Tests/ConverterTests/JsonConverterReadTests.cs",
+      "job": ".NET 8 gRPC JSON Any conversion",
+      "step": "Run the regression tests",
+      "coverage": "Exercises the source-built converter on nine ordinary protobuf Any cases, including nested message round trip, streamed application fields and original input semantics."
     },
     {
       "id": "CVE-2026-133296",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/6",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "c5bb078fa657dabffdd8f14fab22cfb45ce232aa",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49642161839",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/c5bb078fa657dabffdd8f14fab22cfb45ce232aa/src/Servers/Kestrel/Core/test/StreamRequestBodyDataRateLimiterTest.cs",
+      "job": "kestrel",
+      "step": "Test clock-based accounting for both protocols",
+      "coverage": "Exercises per-stream HTTP/2 and HTTP/3 read accounting against a manual clock. A separate step in the same run verifies ordinary cancellation, sibling responses and connection reuse."
     },
     {
       "id": "CVE-2026-133297",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/7",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "7d64a9a5612bd4a670f8595e5315ec771c6c327d",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653519051",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/7d64a9a5612bd4a670f8595e5315ec771c6c327d/src/Components/Server/test/Circuits/RemoteRendererTest.cs",
+      "job": ".NET 8 Blazor render batch lifetime",
+      "step": "Run the regression tests",
+      "coverage": "Checks render-batch buffer ownership through pending sends and their completion. The same workflow verifies SignalR reconnect sequencing."
     },
     {
       "id": "CVE-2026-133298",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/8",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "a2a00a16837fe2035211198cbb256a2c4be57c38",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513803",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/a2a00a16837fe2035211198cbb256a2c4be57c38/src/Mvc/test/Mvc.IntegrationTests/CollectionModelBinderIntegrationTest.cs",
+      "job": "regression",
+      "step": "Run Microsoft.AspNetCore.Mvc.IntegrationTests",
+      "coverage": "Checks MVC binding and validation of ordinary indexed collections using the actual integration pipeline and collection binder tests."
     },
     {
       "id": "CVE-2026-133299",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/9",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "8bedc3897604ee5aa154750c5537dfebbe92be2c",
+      "test": "https://github.com/marius-bughiu/aspnetcore/actions/runs/49653513833",
+      "test_source": "https://github.com/marius-bughiu/aspnetcore/blob/8bedc3897604ee5aa154750c5537dfebbe92be2c/src/SignalR/common/Http.Connections/test/HttpConnectionDispatcherTests.cs",
+      "job": "regression",
+      "step": "Run Microsoft.AspNetCore.Http.Connections.Tests",
+      "coverage": "Checks eight SignalR send-loop and reconnect cases, including previous reader completion and sending through the replacement connection."
     },
     {
       "id": "CVE-2026-133301",
       "issue": "https://github.com/marius-bughiu/runtime/issues/8",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "06d6d7dc5c3a4747cdb07745585628efee5998c4",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49650401159",
+      "job": "regression",
+      "step": "Run the submitted test against the Linux implementation",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/06d6d7dc5c3a4747cdb07745585628efee5998c4/src/libraries/System.Net.Security/tests/FunctionalTests/TransportContextTest.cs#L391",
+      "coverage": "The rebuilt .NET 8 SslStream passes 12 Linux and seven Windows endpoint-binding cases, including ordinary server-authenticated and mutual TLS and supported certificate signature algorithms."
     },
     {
       "id": "CVE-2026-133302",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/10",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 endpoint renderer has no CacheView component-output store.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Components/Endpoints/src/Rendering/EndpointHtmlRenderer.cs#L38"
     },
     {
       "id": "CVE-2026-135352",
       "issue": "https://github.com/marius-bughiu/runtime/issues/9",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
+      "job": "package",
+      "step": "Verify the shipped Windows dependency and open its native API",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
     },
     {
       "id": "CVE-2026-136567",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/1",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "a13801c92dc72d1f2e33cb5736675463e6fbdb97",
+      "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49611371178",
+      "job": "regression",
+      "step": "Build the fork's test project and run its mapping regressions",
+      "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/a13801c92dc72d1f2e33cb5736675463e6fbdb97/test/NuGet.Core.Tests/NuGet.Configuration.Test/PackageSourceMappingCultureTests.cs",
+      "coverage": "The configuration test project passed the package source mapping and culture regression suite. The same workflow verified restore using the compiled NuGet configuration assembly in a private SDK."
     },
     {
       "id": "CVE-2026-136568",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/11",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 framework uses MVC ValidationVisitor and does not include the Microsoft.Extensions.Validation package or ValidatableTypeInfo.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Mvc/Mvc.Core/src/ModelBinding/Validation/ValidationVisitor.cs#L17"
     },
     {
       "id": "CVE-2026-136570",
       "issue": "https://github.com/marius-bughiu/runtime/issues/10",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "98638d875250f60630b6929acc8728036def1d5e",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611727300",
+      "job": "test",
+      "step": "Build and verify the .NET 8 source",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/98638d875250f60630b6929acc8728036def1d5e/src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/CacheTests.cs",
+      "coverage": "Twelve .NET 8 cases verify retention limits in property, constructor-parameter and flags-enum caches with normal ASCII, UTF-8, escaped and recognized long names."
     },
     {
       "id": "CVE-2026-136572",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/12",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 Razor Components endpoint setup predates the Blazor SSR client-validation cache.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Components/Endpoints/src/DependencyInjection/RazorComponentsServiceCollectionExtensions.cs#L25"
     },
     {
       "id": "CVE-2026-136580",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/13",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 SignalR dispatcher copies endpoint values when cloning a connection context. The forwarded IIS endpoint feature corrected in .NET 11 is absent.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/SignalR/common/Http.Connections/src/Internal/HttpConnectionDispatcher.cs#L580"
     },
     {
       "id": "CVE-2026-136581",
       "issue": "https://github.com/marius-bughiu/aspnetcore/issues/14",
-      "disposition": "pending"
+      "disposition": "unaffected",
+      "rationale": "The .NET 8 SignInManager and Identity store interfaces predate the built-in passkey implementation.",
+      "source": "https://github.com/marius-bughiu/aspnetcore/blob/9345b902504e3a1bfc7c8239acb12734f03c7ebe/src/Identity/Core/src/SignInManager.cs#L19"
     },
     {
       "id": "CVE-2026-139922",
       "issue": "https://github.com/marius-bughiu/runtime/issues/11",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "2b7223170f95adfe9aa8d9909549d00d40e52533",
+      "test": "https://github.com/marius-bughiu/runtime/actions/runs/49611497866",
+      "job": "package",
+      "step": "Verify the shipped Windows dependency and open its native API",
+      "test_source": "https://github.com/marius-bughiu/runtime/blob/2b7223170f95adfe9aa8d9909549d00d40e52533/.github/fork-release/test-msquic.ps1",
+      "coverage": "Windows restores the patched Schannel dependency, checks DLL version and PE machine type for x86, x64 and ARM64, and opens and closes the native API v2 on the runner architecture."
     },
     {
       "id": "GHSA-hq73-g22q-j6rf",
       "issue": "https://github.com/marius-bughiu/NuGet.Client/issues/2",
-      "disposition": "pending"
+      "disposition": "pending",
+      "commit": "0980bb4b83c763048e80aa082620a4a9a5a7b35b",
+      "test": "https://github.com/marius-bughiu/NuGet.Client/actions/runs/49648365706",
+      "job": "regression",
+      "step": "Build the fork's test project and run its credentials regressions",
+      "test_source": "https://github.com/marius-bughiu/NuGet.Client/blob/0980bb4b83c763048e80aa082620a4a9a5a7b35b/test/NuGet.Core.Tests/NuGet.Protocol.Tests/HttpSource/PackageSourceCredentialScopeTests.cs",
+      "coverage": "The NuGet.Protocol test project verified the package source credential scope and its handler integration on .NET 8."
     }
   ],
   "candidates": {
     "dotnet": null,
     "runtime": null,
-    "aspnetcore": null,
+    "aspnetcore": {
+      "build": 49832887142,
+      "preview": 49834270271,
+      "inventory_sha256": "88dfd4a232bd170249f5576f3cd1e8de1b5bc5a2e8295c909b94ec40ac726cf5"
+    },
     "sdk": null,
     "installer": null,
-    "NuGet.Client": null,
-    "diagnostics": null
+    "NuGet.Client": {
+      "build": 49830070676,
+      "preview": 49831556178,
+      "inventory_sha256": "a6f355a633a1289ff3a7ee25f5882941ded86e996f0000a6946caf6d882b8a25"
+    },
+    "diagnostics": {
+      "build": 49831501688,
+      "preview": 49832297030,
+      "inventory_sha256": "b611c56012529f92d70dc15399b7e36a53ad129ff11b7d378e2214e030f15c73"
+    }
+  },
+  "release_tracker": {
+    "number": 34,
+    "work_items": [
+      "https://github.com/marius-bughiu/runtime/issues/30",
+      "https://github.com/marius-bughiu/runtime/issues/31",
+      "https://github.com/marius-bughiu/runtime/issues/32",
+      "https://github.com/marius-bughiu/aspnetcore/issues/31",
+      "https://github.com/marius-bughiu/sdk/issues/5",
+      "https://github.com/marius-bughiu/NuGet.Client/issues/9",
+      "https://github.com/marius-bughiu/installer/issues/2",
+      "https://github.com/marius-bughiu/installer/issues/3"
+    ]
   }
 }

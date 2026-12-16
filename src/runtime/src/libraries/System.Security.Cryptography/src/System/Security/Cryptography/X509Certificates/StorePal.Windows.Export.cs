@@ -87,6 +87,8 @@ namespace System.Security.Cryptography.X509Certificates
                                     throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
                             }
 
+                            // The size query can overestimate the final PFX length.
+                            Array.Resize(ref pbEncoded, checked((int)dataBlob.cbData));
                             return pbEncoded;
                         }
                     }

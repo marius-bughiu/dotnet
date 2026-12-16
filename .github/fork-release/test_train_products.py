@@ -8,7 +8,7 @@ import unittest
 import zipfile
 
 from packages import metadata, prepare
-from train_products import sdk_baseline, train_product_version, verify_products
+from train_products import sdk_baseline, train_product_version, verify_iis_companion, verify_products
 
 
 class TrainProducts(unittest.TestCase):
@@ -84,6 +84,31 @@ class TrainProducts(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError, 'does not describe'):
                     verify_products('dotnet', [archive], self.source, self.runtime)
+
+    def test_iis_companion_requires_x64_modules_and_registration_schema(self):
+        archive = self.files / f'aspnetcore-ancm-{self.runtime}-win-x64.zip'
+
+        def pe_module(machine):
+            header = bytearray(64)
+            header[:2] = b'MZ'
+            header[0x3c] = 64
+            return bytes(header) + b'PE\x00\x00' + machine.to_bytes(2, 'little')
+
+        for machine, error in ((0x8664, None), (0x14c, 'not a Windows x64 module'), (None, 'companion layout')):
+            with self.subTest(machine=machine), zipfile.ZipFile(archive, 'w') as package:
+                for name in ('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'README.md'):
+                    package.writestr(name, 'text')
+                package.writestr('aspnetcore_schema_v2.xml',
+                                 '<configSchema><sectionSchema name="system.webServer/aspNetCore"/></configSchema>')
+                package.writestr('aspnetcorev2.dll', pe_module(0x8664))
+                package.writestr('aspnetcorev2_inprocess.dll', pe_module(0x8664))
+                if machine is not None:
+                    package.writestr('aspnetcorev2_outofprocess.dll', pe_module(machine))
+            if error:
+                with self.assertRaisesRegex(ValueError, error):
+                    verify_iis_companion(archive)
+            else:
+                verify_iis_companion(archive)
 
     def test_patch_bounds(self):
         self.assertEqual(train_product_version('10.0.1'), '8.0.1010')

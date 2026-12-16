@@ -1,0 +1,30 @@
+name: Verify NuGet in the Linux SDK
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Canonical SDK build run to test
+        type: string
+        required: true
+      nuget_commit:
+        description: Exact reviewed NuGet source SHA in the candidate
+        type: string
+        required: true
+      sdk_version:
+        description: SDK version in the candidate
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  regressions:
+    uses: ./.github/workflows/test-packaged-nuget.yml
+    with:
+      build_run: ${{ inputs.build_run }}
+      tooling_commit: ${{ github.sha }}
+      nuget_commit: ${{ inputs.nuget_commit }}
+      sdk_version: ${{ inputs.sdk_version }}
+      layout: linux-sdk

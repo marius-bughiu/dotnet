@@ -1,0 +1,133 @@
+name: Test the packaged .NET runtime
+on:
+  workflow_call:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      tooling_commit:
+        type: string
+        required: true
+      runtime_commit:
+        type: string
+        required: true
+      archive_sha:
+        type: string
+        required: true
+      exe_sha:
+        type: string
+        default: ''
+      platform:
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  runtime:
+    if: github.ref == 'refs/heads/release/8.0.1xx' && (github.repository == 'marius-bughiu/dotnet' || github.repository == 'marius-bughiu/installer')
+    name: Packaged runtime regressions
+    runs-on: ${{ inputs.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    steps:
+      - name: Install Linux test prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libkrb5-dev libssl-dev libicu-dev zlib1g-dev
+      - name: Enable the runtime repository's long Windows checkout paths
+        if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - name: Check out the reviewed release test tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/dotnet
+          ref: ${{ inputs.tooling_commit }}
+          path: release-tools
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - name: Check out the reviewed runtime fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/runtime
+          ref: ${{ inputs.runtime_commit }}
+          path: runtime-source
+          persist-credentials: false
+      - name: Locate the exact successful distribution build
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ inputs.build_run }}
+          INPUT_TAG: verify-runtime-regressions
+        run: python release-tools/.github/fork-release/release.py source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact_id }}
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: candidate
+          merge-multiple: true
+      - name: Prepare the extracted or EXE-installed runtime
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ steps.candidate.outputs.commit }}
+          PLATFORM: ${{ inputs.platform }}
+          RUNTIME_FIXTURE_COMMIT: ${{ inputs.runtime_commit }}
+          ARCHIVE_SHA: ${{ inputs.archive_sha }}
+          EXE_SHA: ${{ inputs.exe_sha }}
+        run: |
+          if ($env:SOURCE_COMMIT -ne $env:GITHUB_SHA) { throw 'Build and tested servicing sources differ.' }
+          $pattern = switch ($env:PLATFORM) {
+            'windows' { 'dotnet-sdk-*-win-x64.zip' }
+            'linux' { 'dotnet-sdk-*-x64.tar.gz' }
+            default { throw 'Unsupported SDK platform.' }
+          }
+          $archives = @(Get-ChildItem -LiteralPath 'candidate/files' -File -Filter $pattern)
+          if ($archives.Count -ne 1) { throw 'Expected one canonical SDK archive.' }
+          $archive = $archives[0].FullName
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne $env:ARCHIVE_SHA) { throw 'Candidate archive checksum differed.' }
+          if ($env:PLATFORM -eq 'windows') {
+            $installers = @(Get-ChildItem -LiteralPath 'candidate/files' -File -Filter 'dotnet-sdk-*-win-x64.exe')
+            if ($installers.Count -ne 1) { throw 'Expected one native SDK installer.' }
+            $exe = $installers[0].FullName
+            if ((Get-FileHash -LiteralPath $exe).Hash -ne $env:EXE_SHA) { throw 'Candidate EXE checksum differed.' }
+            $root = Join-Path $env:ProgramFiles 'dotnet'
+            if (Test-Path -LiteralPath "$root/shared/Microsoft.NETCore.App/8.0.1160") { throw 'Candidate runtime is already installed.' }
+            $process = Start-Process -FilePath $exe -ArgumentList @('/install','/quiet','/norestart') -Wait -PassThru
+            if ($process.ExitCode -notin @(0,3010)) { throw "Windows SDK installation failed: $($process.ExitCode)" }
+            $stamp = $env:RUNTIME_FIXTURE_COMMIT
+            "CANDIDATE_EXE=$exe" >> $env:GITHUB_ENV
+          } else {
+            $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'tested-runtime-sdk')).FullName
+            & tar -xf $archive -C $root
+            if ($LASTEXITCODE) { throw 'SDK extraction failed.' }
+            $stamp = @(Get-Content -LiteralPath "$root/shared/Microsoft.NETCore.App/8.0.1160/.version")[0]
+          }
+          "CANDIDATE_SDK=$root" >> $env:GITHUB_ENV
+          "CANDIDATE_ARCHIVE=$archive" >> $env:GITHUB_ENV
+          "CANDIDATE_RUNTIME_STAMP=$stamp" >> $env:GITHUB_ENV
+      - name: Verify installed runtime advisory contracts
+        shell: pwsh
+        env:
+          BUILD_RUN: ${{ inputs.build_run }}
+          RUNTIME_FIXTURE_COMMIT: ${{ inputs.runtime_commit }}
+          ARCHIVE_SHA: ${{ inputs.archive_sha }}
+          EXE_SHA: ${{ inputs.exe_sha }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          $results = "$env:RUNNER_TEMP/installed-runtime-$env:PLATFORM.json"
+          $windows = @()
+          if ($env:PLATFORM -eq 'windows') { $windows = @('--exe', $env:CANDIDATE_EXE, '--exe-sha256', $env:EXE_SHA) }
+          python release-tools/.github/fork-release/installed-runtime/installed_runtime.py --root $env:CANDIDATE_SDK --source runtime-source `
+            --archive $env:CANDIDATE_ARCHIVE --archive-sha256 $env:ARCHIVE_SHA --fixture-sha $env:RUNTIME_FIXTURE_COMMIT `
+            --runtime-stamp $env:CANDIDATE_RUNTIME_STAMP --build-run "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" `
+            --build-sha $env:GITHUB_SHA --out $results @windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-runtime-regressions-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-runtime-${{ inputs.platform }}.json
+          if-no-files-found: error
+          retention-days: 7

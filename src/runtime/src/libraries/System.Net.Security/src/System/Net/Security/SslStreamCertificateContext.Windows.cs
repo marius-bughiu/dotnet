@@ -12,11 +12,9 @@ namespace System.Net.Security
         private const bool TrimRootCertificate = false;
         private const bool ChainBuildNeedsTrustedRoot = false;
 
-        internal static SslStreamCertificateContext Create(X509Certificate2 target)
-        {
-            // On Windows we do not need to build chain unless we are asked for it.
-            return new SslStreamCertificateContext(target, new ReadOnlyCollection<X509Certificate2>(Array.Empty<X509Certificate2>()), null);
-        }
+        internal static SslStreamCertificateContext Create(X509Certificate2 target) =>
+            // Schannel credentials use cache-only retrieval. Resolve the chain for automatically selected certificates first.
+            Create(target, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
 
         private SslStreamCertificateContext(X509Certificate2 target, ReadOnlyCollection<X509Certificate2> intermediates, SslCertificateTrust? trust)
         {

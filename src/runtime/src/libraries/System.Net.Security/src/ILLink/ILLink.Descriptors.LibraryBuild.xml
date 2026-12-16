@@ -1,0 +1,8 @@
+<linker>
+  <assembly fullname="System.Net.Security">
+    <type fullname="System.Net.Security.SslStreamCertificateContext">
+      <!-- System.Net.Quic calls this through UnsafeAccessor after loading a certificate configuration. -->
+      <method name="ReleaseResources" />
+    </type>
+  </assembly>
+</linker>

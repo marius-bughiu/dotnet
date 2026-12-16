@@ -75,6 +75,8 @@ def collect(out, version, tag, plan_sha, plan, artifacts):
                                if kind == "nuget-org" else f"{url}/pkgs/nuget/{quote(package_id)}")
                 component["packages"].append({"feed": kind, "id": package_id, "version": package_version,
                                               "sha256": expected, "url": package_url})
+    if "release_tracker" in plan:
+        index["tracker_url"] = f"{PROJECT_URL}/issues/{plan['release_tracker']['number']}"
     index_file = out/"train-index.json"
     index_file.write_text(json.dumps(index, indent=2, sort_keys=True)+"\n", encoding="utf-8")
     sums[index_file.name] = sha(index_file)
@@ -106,8 +108,28 @@ def release_notes(index, stage_runs):
         "", f"[Reviewed release plan and advisory dispositions]({index['plan_url']}) · [Project status]({PROJECT_URL}#readme)",
         "", "Download the assets for your component and platform. `SHA256SUMS` covers the release files, "
         "and `train-index.json` identifies their source commits, package IDs, versions and feeds.",
-        "", "| Component | Source | Build | Preview | Package stage |", "| --- | --- | --- | --- | --- |",
     ]
+    if tracker := index.get("tracker_url"):
+        lines.extend(["", f"[Release tracker]({tracker})"])
+    asset_root = f"{PROJECT_URL}/releases/download/{index['tag']}"
+    download_choices = (
+        ("installer", r"dotnet-sdk-.*-win-x64\.exe", "Windows x64 SDK installer"),
+        ("installer", r"dotnet-sdk-.*-win-x64\.zip", "Windows x64 SDK ZIP"),
+        ("installer", r"aspnetcore-ancm-.*-win-x64\.zip", "Windows x64 IIS module companion"),
+        ("dotnet", r"dotnet-sdk-.*-x64\.tar\.gz", "Linux x64 SDK archive"),
+        ("runtime", r"dotnet-runtime-.*-x64\.tar\.gz", "Linux x64 .NET runtime archive"),
+        ("aspnetcore", r"aspnetcore-runtime-.*-x64\.tar\.gz", "Linux x64 ASP.NET Core runtime archive"),
+    )
+    lines.extend(["", "## Downloads", ""])
+    for repo, pattern, label in download_choices:
+        for asset in index["components"][repo]["assets"]:
+            if re.fullmatch(pattern, asset[len(repo) + 2:]):
+                lines.append(f"- [{label}]({asset_root}/{quote(asset)})")
+    lines.extend([f"- [Checksums]({asset_root}/SHA256SUMS)",
+                  f"- [Release manifest and package links]({asset_root}/train-index.json)",
+                  "- [Forever packages on NuGet.org](https://www.nuget.org/profiles/marius.bughiu)",
+                  "", "## Component builds", "",
+                  "| Component | Source | Build | Preview | Package stage |", "| --- | --- | --- | --- | --- |"])
     for repo, item in index["components"].items():
         stage = f"https://github.com/marius-bughiu/{repo}/actions/runs/{stage_runs[repo]}"
         lines.append(f"| {PRODUCTS[repo]} | [Commit]({item['source']}) | [Build]({item['build']}) "

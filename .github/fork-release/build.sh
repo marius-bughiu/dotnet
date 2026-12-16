@@ -25,6 +25,12 @@ if (( ${#archives[@]} != 1 )); then
 fi
 
 archive="$(pwd)/${archives[0]}"
+format_packages=(artifacts/obj/x64/Release/blob-feed/packages/dotnet-format.8.*.nupkg)
+if (( ${#format_packages[@]} != 1 )); then
+    echo "Expected one dotnet-format package from the current source build." >&2
+    exit 1
+fi
+python3 .github/fork-release/verify-sdk-payloads.py "$archive" --format-package "${format_packages[0]}"
 if [[ -f eng/ForeverRelease.props ]]; then
     read -r expected_runtime sdk_suffix expected_nuget nuget_assembly_build < <(python3 - <<'PYTHON'
 import xml.etree.ElementTree as ET
@@ -39,6 +45,7 @@ else
     sdk_suffix=''
     expected_nuget=''
 fi
+template_test="$(pwd)/.github/fork-release/test-web-templates.py"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 (
@@ -47,6 +54,10 @@ trap 'rm -rf -- "$scratch"' EXIT
     tar -xzf "$archive" -C sdk
     export DOTNET_ROOT="$scratch/sdk"
     export DOTNET_CLI_HOME="$scratch/cli-home"
+    for notice in '2021 csFastFloat authors' '2012-2016, Yann Collet' 'License notice for ICU' \
+        '1995-2016 International Business Machines' 'Copyright 2006-2011, the V8 project authors'; do
+        grep -F "$notice" "$DOTNET_ROOT/ThirdPartyNotices.txt" > /dev/null
+    done
     export DOTNET_MULTILEVEL_LOOKUP=0
     export DOTNET_NOLOGO=1
     export DOTNET_CLI_TELEMETRY_OPTOUT=1
@@ -84,7 +95,14 @@ PYTHON
     smoke_args=()
     if [[ -n "$expected_runtime" ]]; then
         cat > smoke/Program.cs <<'CSHARP'
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
+
+string executablePath = Path.GetFullPath(args[2]);
+if (Environment.ProcessPath != executablePath)
+    throw new InvalidOperationException($"Apphost process path was {Environment.ProcessPath}, expected {executablePath}.");
+Console.WriteLine("Verified the installed native apphost reports its own path.");
 
 string sdkHome = args[0];
 Version expectedVersion = Version.Parse(args[1]);
@@ -104,11 +122,43 @@ foreach (string assemblyName in assemblyNames)
     }
 }
 Console.WriteLine($"Verified the original NuGet assembly version {expectedVersion} across the SDK.");
+
+string formatter = Path.Combine(sdkHome, "DotnetTools", "dotnet-format", "dotnet-format.dll");
+AssemblyName formatterIdentity = AssemblyName.GetAssemblyName(formatter);
+if (formatterIdentity.Version != Version.Parse("8.1.13.7407") ||
+    Convert.ToHexString(formatterIdentity.GetPublicKeyToken() ?? []) != "31BF3856AD364E35" ||
+    FileVersionInfo.GetVersionInfo(formatter).FileVersion != "8.1.13.7407")
+    throw new InvalidOperationException($"Unexpected SDK formatter assembly or file version: {formatterIdentity.FullName}.");
+
+Assembly packaging = Assembly.LoadFrom(Path.Combine(sdkHome, "NuGet.Packaging.dll"));
+MethodInfo createFile = packaging.GetType("NuGet.Packaging.NuGetExtractionFileIO", throwOnError: true)!
+    .GetMethod("CreateFile", BindingFlags.Static | BindingFlags.NonPublic)!;
+string extracted = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+try
+{
+    using (FileStream stream = (FileStream)createFile.Invoke(null, [extracted])!)
+    {
+        const int getDescriptorFlags = 1;
+        const int closeOnExec = 1;
+        int flags = GetFileControlFlags(stream.SafeFileHandle.DangerousGetHandle().ToInt32(), getDescriptorFlags);
+        if (flags < 0 || (flags & closeOnExec) == 0)
+            throw new InvalidOperationException("The shipped NuGet extraction stream did not set close-on-exec.");
+        stream.WriteByte(42);
+    }
+    if (!File.ReadAllBytes(extracted).AsSpan().SequenceEqual(new byte[] { 42 }))
+        throw new InvalidOperationException("The shipped NuGet extraction stream did not preserve written content.");
+}
+finally { File.Delete(extracted); }
+Console.WriteLine("Verified normal extraction and close-on-exec in the packaged NuGet client.");
+
+[DllImport("libc", EntryPoint = "fcntl")]
+static extern int GetFileControlFlags(int fd, int command);
 CSHARP
-        smoke_args=(-- "$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build")
+        smoke_args=("$DOTNET_ROOT/sdk/$sdk_version" "${expected_nuget%%-*}.$nuget_assembly_build" "$scratch/smoke/bin/Debug/net8.0/smoke")
     fi
     "$dotnet" restore smoke --configfile "$scratch/NuGet.Config"
-    "$dotnet" run --project smoke --no-restore "${smoke_args[@]}"
+    "$dotnet" build smoke --no-restore -p:UseAppHost=true
+    "$scratch/smoke/bin/Debug/net8.0/smoke" "${smoke_args[@]}"
 
     # Start an ordinary web application using the installed shared framework.
     "$dotnet" new web -f net8.0 -o web --no-restore
@@ -125,6 +175,7 @@ await app.StopAsync();
 CSHARP
     "$dotnet" restore web --configfile "$scratch/NuGet.Config"
     "$dotnet" run --project web --no-restore --no-launch-profile
+    python3 "$template_test" "$dotnet"
 )
 
 mkdir "$stage/files"

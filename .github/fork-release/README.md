@@ -26,7 +26,7 @@ Use `10.0.16` as the train selector for the initial `8.0.1160` release. If a pub
 | [runtime](https://github.com/marius-bughiu/runtime/blob/release/8.0/.github/fork-release/build.md) | `release/8.0` | Linux x64 .NET runtime tarball, runtime/host/reference packs, selected `System.*` libraries |
 | [aspnetcore](https://github.com/marius-bughiu/aspnetcore/blob/release/8.0/.github/fork-release/build.md) | `release/8.0` | Linux x64 shared framework tarball for a compatible .NET runtime, framework packs, JsonPatch, MVC NewtonsoftJson and gRPC JSON transcoding libraries |
 | [sdk](https://github.com/marius-bughiu/sdk/blob/release/8.0.1xx/.github/fork-release/build.md) | `release/8.0.1xx` | SDK toolset ZIP for installer assembly, container build package, ApiCompat tool and task |
-| [installer](https://github.com/marius-bughiu/installer/blob/release/8.0.1xx/.github/fork-release/build.md) | `release/8.0.1xx` | Windows x64 SDK installer EXE and SDK ZIP assembled from pinned components |
+| [installer](https://github.com/marius-bughiu/installer/blob/release/8.0.1xx/.github/fork-release/build.md) | `release/8.0.1xx` | Windows x64 SDK installer EXE and SDK ZIP, plus a native IIS module companion |
 | [NuGet.Client](https://github.com/marius-bughiu/NuGet.Client/blob/release/8.0/.github/fork-release/build.md) | `release/8.0` | Windows NuGet.exe, command-line package and client libraries including NuGet.Protocol |
 | [diagnostics](https://github.com/marius-bughiu/diagnostics/blob/release/8.0/.github/fork-release/build.md) | `release/8.0` | Linux x64 framework-dependent archives and NuGet tools for counters, gcdump, stack and trace, plus Microsoft.Diagnostics.NETCore.Client |
 
@@ -38,5 +38,7 @@ Use `10.0.16` as the train selector for the initial `8.0.1160` release. If a pub
 ## Packages and downloads
 
 The five package-producing forks use `NUGET_PREFIX=Forever`, `NUGET_USER=marius.bughiu` and the branch-restricted `nuget-publish` environment. Their nuget.org trusted-publisher policies bind the owner, repository, `fork-publish.yml`, environment and allowed package IDs. The original-ID packages go to the owner's GitHub Packages feed. Public packages carry the `Forever.` prefix, the Forever CLR project link and original assembly identities. The public train’s package versions follow the central version policy. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+
+The installer consumes the serviced [WinForms](https://github.com/marius-bughiu/winforms) and [Windows Desktop](https://github.com/marius-bughiu/windowsdesktop) components through pinned transport builds. The IIS companion archive includes its own deployment instructions.
 
 The central release includes component-prefixed installer/archive names, checksums, seven inventories and `train-index.json` with source, test evidence, build, preview and package references. Registry operations are individually visible as they succeed. After a partial backend failure, retry the same publication command with the approved artifacts. Matching existing package contents and a matching draft can be resumed. A checksum conflict requires a reviewed resolution. The central release becomes public only after successful backend results and a complete, verified asset set.
