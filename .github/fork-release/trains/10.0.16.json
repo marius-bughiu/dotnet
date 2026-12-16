@@ -302,7 +302,11 @@
       "preview": 49831556178,
       "inventory_sha256": "a6f355a633a1289ff3a7ee25f5882941ded86e996f0000a6946caf6d882b8a25"
     },
-    "diagnostics": null
+    "diagnostics": {
+      "build": 49831501688,
+      "preview": 49832297030,
+      "inventory_sha256": "b611c56012529f92d70dc15399b7e36a53ad129ff11b7d378e2214e030f15c73"
+    }
   },
   "release_tracker": {
     "number": 34,
