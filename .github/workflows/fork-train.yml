@@ -47,3 +47,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRAIN_VERSION: ${{ inputs.version }}
         run: python3 .github/fork-release/train.py check -- "$TRAIN_VERSION"
+
+  receipt-access:
+    name: Verify two public installer receipts with the central repository token
+    if: github.event_name == 'pull_request' && github.head_ref == 'verification/installer-receipt-token' && github.repository == 'marius-bughiu/dotnet'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - name: Download the approved Windows build receipt and preview inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .github/fork-release
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import train
+
+          source = "5e99afdad19ecbccd125b93a262d552d18fe05d7"
+          inventory_digest = "a102be3876154152de31ac518e2e62c54dbfffad09b5bc6404e8e14c8bbca3f5"
+          records = (
+              (49866984618, "fork-build", "windows-installer-receipt-", 17032349878,
+               "b82ef54038525c4ab26dc56eecf301c9d5cbc9f03b3fc0f2210a68a773a4a4dc",
+               "installer-receipt.json", "f71a96d57ef4bb4f94e31cf377492b52e5062c347ed3d0afb0e0fb1e3691b83b"),
+              (49869290045, "fork-publish", f"train-inspected-10.0.16-49866984618-{inventory_digest}-", 17033541893,
+               "7aa054512801a8a8c0f8a4d7bdafbd99c0954b65c568b86abb9fa76ba494787c", "inventory.json", inventory_digest),
+          )
+          for run_id, workflow, marker, artifact_id, zip_digest, member, member_digest in records:
+              run = train.valid_run("installer", run_id, workflow)
+              assert run["head_sha"] == source
+              artifact = train.artifact_info("installer", run, marker)
+              assert artifact["id"] == artifact_id and artifact["digest"] == "sha256:" + zip_digest
+              raw = train.read_installer_evidence(artifact, member)
+              assert hashlib.sha256(raw).hexdigest() == member_digest
+              receipt = json.loads(raw)
+              assert (receipt.get("source") or receipt.get("commit")) == source
+              print(f"Verified installer artifact {artifact_id} ZIP {zip_digest}, {member} {member_digest}")
+          PY
