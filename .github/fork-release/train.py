@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import io
 import concurrent.futures
 from functools import lru_cache
 import json
@@ -13,8 +14,10 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from urllib.parse import quote
 
+from installer_signing import installer_digest, published_unsigned_inventory, verify_authenticode
 from packages import sha as file_sha
 from train_products import parse_train, train_product_version
 
@@ -178,12 +181,48 @@ def valid_run(repo, run_id, workflow=None):
     return run
 
 
-def has_artifact(repo, run, prefix):
+def artifact_info(repo, run, prefix):
     name = prefix + str(run["run_attempt"])
     result = api(f"repos/{OWNER}/{repo}/actions/runs/{run['id']}/artifacts?name={name}&per_page=100")
     hits = [a for a in result["artifacts"] if a["name"] == name and not a["expired"]]
     require(len(hits) == 1, f"{repo} run {run['id']} needs one unexpired {name} artifact")
-    return name
+    return hits[0]
+
+
+def has_artifact(repo, run, prefix):
+    return artifact_info(repo, run, prefix)["name"]
+
+
+def read_installer_evidence(artifact, member):
+    # These are small JSON receipts. Validate the server's envelope and bound the member
+    # before reading it; never extract a workflow archive onto the release operator's host.
+    limit = 2 * 1024 * 1024
+    require(0 < artifact["size_in_bytes"] <= limit, "Unexpected Windows evidence artifact size")
+    raw = subprocess.check_output(["gh", "api", "--hostname", "github.com",
+                                   f"repos/{OWNER}/installer/actions/artifacts/{artifact['id']}/zip"])
+    require(len(raw) == artifact["size_in_bytes"] and
+            "sha256:" + hashlib.sha256(raw).hexdigest() == artifact["digest"], "Windows evidence archive digest mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        entries = [item for item in archive.infolist() if item.filename == member]
+        require(len(entries) == 1 and 0 < entries[0].file_size <= limit, f"Expected one bounded Windows {member}")
+        return archive.read(entries[0])
+
+
+def signed_installer(info, build, preview, marker, version):
+    signer = info.get("authenticode_signer")
+    inventory_raw = read_installer_evidence(artifact_info("installer", preview, marker), "inventory.json")
+    require(hashlib.sha256(inventory_raw).hexdigest() == info["inventory_sha256"],
+            "Installer preview evidence differs from the reviewed inventory")
+    inventory = json.loads(inventory_raw)
+    require((inventory.get("repository"), inventory.get("commit"), inventory.get("train_version"), inventory.get("product_version"))
+            == (OWNER + "/installer", build["head_sha"], version, train_product_version(version)),
+            "Installer preview evidence has a different repository, source or version")
+    signature = inventory.get("authenticode")
+    verify_authenticode(signature, installer_digest(inventory["sha256"]), signer)
+    raw = read_installer_evidence(artifact_info("installer", build, "windows-installer-receipt-"), "installer-receipt.json")
+    receipt = json.loads(raw)
+    require(receipt.get("source") == build["head_sha"] and receipt.get("authenticode") == signature,
+            "Installer preview does not match the Authenticode result from the approved Windows build")
 
 
 def candidate(repo, info, version):
@@ -193,7 +232,11 @@ def candidate(repo, info, version):
     has_artifact(repo, build, "release-input-")
     preview = valid_run(repo, info["preview"], "fork-publish")
     artifact = has_artifact(repo, preview, "prepared-release-")
-    has_artifact(repo, preview, f"train-inspected-{version}-{info['build']}-{info['inventory_sha256']}-")
+    marker = f"train-inspected-{version}-{info['build']}-{info['inventory_sha256']}-"
+    if repo == "installer" and not published_unsigned_inventory(version, info["inventory_sha256"]):
+        signed_installer(info, build, preview, marker, version)
+    else:
+        has_artifact(repo, preview, marker)
     return build["head_sha"], artifact
 
 

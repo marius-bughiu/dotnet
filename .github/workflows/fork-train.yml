@@ -1,5 +1,10 @@
 name: Check Forever CLR release train
 on:
+  pull_request:
+    branches: ['release/8.0.1xx']
+    paths:
+      - '.github/fork-release/*.py'
+      - '.github/workflows/fork-train.yml'
   workflow_dispatch:
     inputs:
       operation:
@@ -21,6 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Require the Forever CLR servicing branch
+        if: github.event_name == 'workflow_dispatch'
         env:
           EXPECTED_BRANCH: release/8.0.1xx
         run: |
@@ -30,13 +36,13 @@ jobs:
           sparse-checkout: .github/fork-release
           persist-credentials: false
       - name: Run release train tests
-        if: inputs.operation == 'test'
+        if: github.event_name == 'pull_request' || inputs.operation == 'test'
         run: |
           python3 .github/fork-release/test_train.py
           python3 .github/fork-release/test_train_publish.py
           python3 .github/fork-release/test_train_products.py
       - name: Check release train eligibility
-        if: inputs.operation == 'check'
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'check'
         env:
           GH_TOKEN: ${{ github.token }}
           TRAIN_VERSION: ${{ inputs.version }}

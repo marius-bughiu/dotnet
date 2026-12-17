@@ -1,6 +1,8 @@
 """Nonpublishing tests for release eligibility, candidate binding and orchestration."""
 import io
 import hashlib
+import copy
+import zipfile
 import json
 from pathlib import Path
 import tempfile
@@ -8,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import train
+from installer_signing import FIRST_INVENTORY_SHA256
 
 
 class TrainTests(unittest.TestCase):
@@ -151,6 +154,81 @@ class TrainTests(unittest.TestCase):
                 patch.object(train,"has_artifact",return_value="prepared-release-1") as inspect:
             train.candidate("runtime",info,"10.0.16")
         self.assertEqual(inspect.call_args.args[-1],f"train-inspected-10.0.16-21-{digest}-")
+
+    def test_windows_gate_compares_build_receipt_preview_inventory_and_reviewed_signer(self):
+        source = "a"*40
+        exe_hash = "b"*64
+        signer = "CN=Project"
+        bundle = {"status": "Valid", "signer": signer, "timestamp": "CN=TSA", "sha256": exe_hash}
+        signature = dict(bundle, engine=dict(bundle, sha256="c"*64))
+        build = {"id": 21, "run_attempt": 1, "head_sha": source}
+        preview = {"id": 22, "run_attempt": 2, "head_sha": "d"*40}
+
+        def check(edit_inventory=None, edit_receipt=None, edit_plan=None):
+            inventory = {"repository": "marius-bughiu/installer", "commit": source, "train_version": "10.0.16-r1",
+                         "product_version": "8.0.1161", "sha256": {"files/installer.exe": exe_hash},
+                         "authenticode": copy.deepcopy(signature)}
+            receipt = {"source": source, "authenticode": copy.deepcopy(signature)}
+            if edit_inventory:
+                edit_inventory(inventory)
+            if edit_receipt:
+                edit_receipt(receipt)
+            raw = json.dumps(inventory).encode()
+            info = {"build": 21, "preview": 22, "inventory_sha256": hashlib.sha256(raw).hexdigest(),
+                    "authenticode_signer": signer}
+            if edit_plan:
+                edit_plan(info)
+            marker = f"train-inspected-10.0.16-r1-21-{info['inventory_sha256']}-"
+            with patch.object(train, "valid_run", side_effect=[build, preview]), patch.object(train, "has_artifact"), \
+                 patch.object(train, "artifact_info") as lookup, patch.object(train, "read_installer_evidence",
+                 side_effect=[raw, json.dumps(receipt).encode()]) as read:
+                self.assertEqual(train.candidate("installer", info, "10.0.16-r1")[0], source)
+                self.assertEqual([call.args for call in lookup.call_args_list],
+                                 [("installer", preview, marker), ("installer", build, "windows-installer-receipt-")])
+                self.assertEqual([call.args[-1] for call in read.call_args_list], ["inventory.json", "installer-receipt.json"])
+
+        check()
+        for edit in (lambda x: x.pop("authenticode"), lambda x: x.update(commit="d"*40),
+                     lambda x: x["sha256"].update({"files/installer.exe": "d"*64}),
+                     lambda x: x["authenticode"].update(status="NotSigned"),
+                     lambda x: x["authenticode"].update(timestamp=None),
+                     lambda x: x["authenticode"]["engine"].update(signer="CN=Unreviewed"),
+                     lambda x: x["authenticode"]["engine"].update(status="NotTrusted"),
+                     lambda x: x["authenticode"]["engine"].update(timestamp=" "),
+                     lambda x: x["authenticode"]["engine"].update(sha256=exe_hash)):
+            with self.assertRaises(ValueError):
+                check(edit_inventory=edit)
+        for edit in (lambda x: x.update(source="d"*40), lambda x: x["authenticode"]["engine"].update(sha256="e"*64)):
+            with self.assertRaisesRegex(ValueError, "approved Windows build"):
+                check(edit_receipt=edit)
+        for edit in (lambda x: x.pop("authenticode_signer"), lambda x: x.update(authenticode_signer="CN=Other"),
+                     lambda x: x.update(inventory_sha256="d"*64)):
+            with self.assertRaises(ValueError):
+                check(edit_plan=edit)
+
+    def test_only_the_published_unsigned_installer_inventory_is_grandfathered(self):
+        build = {"id": 21, "run_attempt": 1, "head_sha": "a"*40}
+        for version, digest, signing_required in (
+                ("10.0.16", FIRST_INVENTORY_SHA256, False), ("10.0.16", "c"*64, True),
+                ("10.0.16-r1", FIRST_INVENTORY_SHA256, True), ("10.0.17", FIRST_INVENTORY_SHA256, True)):
+            info = {"build": 21, "preview": 22, "inventory_sha256": digest}
+            with patch.object(train, "valid_run", return_value=build), patch.object(train, "has_artifact"), \
+                 patch.object(train, "signed_installer") as signing:
+                train.candidate("installer", info, version)
+            self.assertEqual(signing.called, signing_required)
+
+    def test_windows_receipt_is_read_only_from_verified_artifact(self):
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, "w") as archive:
+            archive.writestr("installer-receipt.json", b"receipt")
+        data = raw.getvalue()
+        artifact = {"id": 42, "size_in_bytes": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+        with patch("subprocess.check_output", return_value=data):
+            self.assertEqual(train.read_installer_evidence(artifact, "installer-receipt.json"), b"receipt")
+            with self.assertRaisesRegex(ValueError, "Expected one"):
+                train.read_installer_evidence(artifact, "inventory.json")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                train.read_installer_evidence(dict(artifact, digest="sha256:" + "a"*64), "installer-receipt.json")
 
     def test_all_stage_runs_complete_before_one_canonical_release(self):
         events=[]

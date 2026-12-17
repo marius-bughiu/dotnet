@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
+from installer_signing import installer_digest, published_unsigned_inventory, verify_authenticode
 from packages import PRODUCTS, PROJECT_URL, metadata, sha
 from release import check_tag, cmd, release_info
 from train_products import parse_train, train_product_version
@@ -47,6 +48,9 @@ def collect(out, version, tag, plan_sha, plan, artifacts):
             "preview": f"{url}/actions/runs/{candidate['preview']}",
             "inventory": inventory_name, "inventory_sha256": digest, "assets": [], "packages": [],
         }
+        if repo == "installer" and not published_unsigned_inventory(version, digest):
+            verify_authenticode(data.get("authenticode"), installer_digest(data["sha256"]), candidate.get("authenticode_signer"))
+            component["authenticode"] = data["authenticode"]
         index["components"][repo] = component
         for relative, expected in sorted(data["sha256"].items()):
             parts = relative.split("/")
@@ -111,6 +115,13 @@ def release_notes(index, stage_runs):
     ]
     if tracker := index.get("tracker_url"):
         lines.extend(["", f"[Release tracker]({tracker})"])
+    if "authenticode" in index["components"]["installer"]:
+        lines.extend(["", "## Code signing policy", "",
+                      "The Windows x64 SDK installer and its embedded Burn engine carry timestamped Authenticode "
+                      "signatures. The release manifest records the publisher and the SHA-256 of each.",
+                      "Free code signing provided by [SignPath.io](https://about.signpath.io/), "
+                      "certificate by [SignPath Foundation](https://signpath.org/). "
+                      f"[Code signing policy]({PROJECT_URL}/blob/{index['plan_commit']}/README.md#code-signing-policy)"])
     asset_root = f"{PROJECT_URL}/releases/download/{index['tag']}"
     download_choices = (
         ("installer", r"dotnet-sdk-.*-win-x64\.exe", "Windows x64 SDK installer"),
