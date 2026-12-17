@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from xml.dom import minidom
 from xml.etree import ElementTree as ET
 
+from installer_signing import FIRST_EXE_SHA256, FIRST_TRAIN, SIGNING_RECEIPT, installer_digest, verify_authenticode
 from train_products import TRAIN_PACKAGES, train_product_version, verify_products
 
 PROJECT_URL = "https://github.com/marius-bughiu/dotnet"
@@ -172,7 +173,7 @@ def rewrite(source, destination, repo, commit, names, public_version=None):
                     zout.writestr(aliasinfo,xml(project))
     return output
 
-def inventory(stage):
+def inventory(stage, component=None):
     files = []
     for path in sorted(stage.rglob("*")):
         if path.is_symlink():
@@ -183,6 +184,10 @@ def inventory(stage):
         if len(relative.parts)!=2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*",path.name):
             raise ValueError("Unexpected staged path: "+str(relative))
         kind = relative.parts[0]
+        if component == "installer" and relative.as_posix() == SIGNING_RECEIPT:
+            if not 0 < path.stat().st_size <= 64 * 1024:
+                raise ValueError("Invalid installer signing receipt size")
+            continue
         if not ((kind=="files" and path.name.lower().endswith(ARCHIVES)) or
                 (kind=="packages" and path.name.lower().endswith(".nupkg") and not path.name.lower().endswith(".symbols.nupkg"))):
             raise ValueError("Unexpected artifact: "+str(relative))
@@ -199,7 +204,7 @@ def prepare(stage, out, repo, commit, prefix, train_version=None, source_root=No
         raise ValueError("Unrecognized release source")
     if prefix and not ID.fullmatch(prefix):
         raise ValueError("Invalid public package prefix")
-    paths = inventory(stage)
+    paths = inventory(stage, component)
     public_version = train_product_version(train_version) if train_version else None
     if train_version:
         if prefix != "Forever":
@@ -236,6 +241,18 @@ def prepare(stage, out, repo, commit, prefix, train_version=None, source_root=No
     report = {"repository":repo,"commit":commit,"sha256":sums}
     if public_version:
         report.update(train_version=train_version, product_version=public_version)
+    if component == "installer":
+        receipt_path = stage / SIGNING_RECEIPT
+        if receipt_path.is_file():
+            receipt = json.loads(receipt_path.read_bytes())
+            if receipt.get("source") != commit:
+                raise ValueError("Windows signing receipt source differs from the installer build")
+            signature = receipt.get("authenticode")
+            signer = signature.get("signer") if isinstance(signature, dict) else None
+            verify_authenticode(signature, installer_digest(sums), signer)
+            report["authenticode"] = signature
+        elif train_version and (train_version != FIRST_TRAIN or installer_digest(sums) != FIRST_EXE_SHA256):
+            raise ValueError("A versioned installer preview requires a Windows signing receipt")
     (out/"inventory.json").write_text(json.dumps(report,indent=2)+"\n")
     print("\n".join(sums))
 

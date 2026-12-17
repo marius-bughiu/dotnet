@@ -21,7 +21,7 @@ class TrainPublication(unittest.TestCase):
                       train.release_notes(index, runs))
 
     def test_partial_and_complete(self):
-        version, tag, plan_sha = "10.0.16", "forever-8.0.1160", "a"*40
+        version, tag, plan_sha = "10.0.16-r1", "forever-8.0.1161", "a"*40
         remote = {"info": None, "tag": None, "fail_upload": True, "uploads": 0}
         contents = {}
         created_notes = []
@@ -57,15 +57,15 @@ class TrainPublication(unittest.TestCase):
                 self.fail(action)
 
         with tempfile.TemporaryDirectory() as tmp:
-            plan = {"upstream": version, "advisories": [], "candidates": {}}
+            plan = {"upstream": "10.0.16", "revision": 1, "advisories": [], "candidates": {}}
             paths, runs = {}, {}
             for i, repo in enumerate(sorted(train.PRODUCTS), 1):
                 root = paths[repo] = Path(tmp)/repo
                 runs[repo] = 100+i
                 (root/"files").mkdir(parents=True)
-                binary = root/"files"/"product.zip"
+                binary = root/"files"/("product.exe" if repo == "installer" else "product.zip")
                 binary.write_bytes(repo.encode())
-                digests = {"files/product.zip": train.sha(binary)}
+                digests = {"files/" + binary.name: train.sha(binary)}
                 if repo == "NuGet.Client":
                     dest = root/"nuget-org"
                     dest.mkdir()
@@ -75,8 +75,13 @@ class TrainPublication(unittest.TestCase):
                                          "<id>ForeverCLR.NuGet.Test</id><version>1.0.0</version></metadata></package>")
                     digests["nuget-org/"+pkg.name] = train.sha(pkg)
                 inv = root/"inventory.json"
-                inv.write_text(json.dumps({"repository": "marius-bughiu/"+repo, "commit": "b"*40, "sha256": digests}))
+                inventory = {"repository": "marius-bughiu/"+repo, "commit": "b"*40, "sha256": digests}
+                if repo == "installer":
+                    bundle = {"status": "Valid", "signer": "CN=Project", "timestamp": "CN=TSA", "sha256": train.sha(binary)}
+                    inventory["authenticode"] = dict(bundle, engine=dict(bundle, sha256="d"*64))
+                inv.write_text(json.dumps(inventory))
                 plan["candidates"][repo] = {"build": i, "preview": i+10, "inventory_sha256": train.sha(inv)}
+            plan["candidates"]["installer"]["authenticode_signer"] = "CN=Project"
             args = (version, tag, plan_sha, plan, paths)
             with (patch.object(train, "check_tag", side_effect=check_ref),
                   patch.object(train, "release_info", side_effect=lambda *a: remote["info"]),
@@ -95,6 +100,9 @@ class TrainPublication(unittest.TestCase):
                 self.assertIn("/actions/runs/101", created_notes[0])
                 index = json.loads(contents["train-index.json"])
                 self.assertEqual(index["plan_commit"], plan_sha)
+                self.assertEqual(index["components"]["installer"]["authenticode"]["engine"]["sha256"], "d"*64)
+                self.assertIn("certificate by [SignPath Foundation]", created_notes[0])
+                self.assertIn(f"/blob/{plan_sha}/README.md#code-signing-policy", created_notes[0])
                 self.assertEqual(set(index["components"]), set(train.PRODUCTS))
                 self.assertEqual(index["components"]["NuGet.Client"]["packages"][0]["id"], "ForeverCLR.NuGet.Test")
                 self.assertEqual(contents["runtime--product.zip"], b"runtime")

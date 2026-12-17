@@ -1,4 +1,5 @@
 """Exercise native product identity checks, independent of source code changes."""
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -6,6 +7,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 from packages import metadata, prepare
 from train_products import sdk_baseline, train_product_version, verify_iis_companion, verify_products
@@ -109,6 +111,35 @@ class TrainProducts(unittest.TestCase):
                     verify_iis_companion(archive)
             else:
                 verify_iis_companion(archive)
+
+    def test_prepare_binds_windows_receipt_to_source_and_final_exe(self):
+        stage = self.root / "stage"
+        exe = stage / "files" / "dotnet-sdk-8.0.134-forever.1161-win-x64.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"fixture for receipt verification")
+        source = "e"*40
+        signer = "CN=Project"
+        bundle = {"status": "Valid", "signer": signer, "timestamp": "CN=TSA",
+                  "sha256": hashlib.sha256(exe.read_bytes()).hexdigest().upper()}
+        signature = dict(bundle, engine=dict(bundle, sha256="d"*64))
+        receipt = stage / "evidence" / "installer-signing.json"
+        receipt.parent.mkdir()
+        with patch("packages.verify_products"):
+            for n, version in enumerate(("10.0.16", "10.0.16-r1", "10.0.17")):
+                with self.assertRaisesRegex(ValueError, "requires a Windows signing receipt"):
+                    prepare(stage, self.root / str(n), "marius-bughiu/installer", source, "Forever", version)
+            receipt.write_text(json.dumps({"source": "a"*40, "authenticode": signature}))
+            with self.assertRaisesRegex(ValueError, "receipt source"):
+                prepare(stage, self.root / "wrong-source", "marius-bughiu/installer", source, "Forever", "10.0.16-r1")
+            receipt.write_text(json.dumps({"source": source, "authenticode": signature}))
+            out = self.root / "signed"
+            prepare(stage, out, "marius-bughiu/installer", source, "Forever", "10.0.16-r1")
+            report = json.loads((out / "inventory.json").read_text())
+            self.assertEqual(report["authenticode"], signature)
+            self.assertEqual(set(report["sha256"]), {"files/" + exe.name, "files/SHA256SUMS"})
+            exe.write_bytes(b"different product bytes")
+            with self.assertRaisesRegex(ValueError, "does not match the final EXE"):
+                prepare(stage, self.root / "wrong-exe", "marius-bughiu/installer", source, "Forever", "10.0.16-r1")
 
     def test_patch_bounds(self):
         self.assertEqual(train_product_version('10.0.1'), '8.0.1010')
