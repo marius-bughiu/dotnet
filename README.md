@@ -8,6 +8,27 @@ Forever CLR is an independent, open-source project that backports applicable sec
 - **NuGet.org.** Look for the `Forever.` package prefix and publisher `marius.bughiu`. For example, `Forever.NuGet.Protocol` provides the `NuGet.Protocol` assembly. [Publisher profile](https://www.nuget.org/profiles/marius.bughiu)
 - **GitHub Packages.** The fork feed serves original package IDs, including the .NET, ASP.NET Core, and Windows Desktop runtime packs used by self-contained `win-x64` builds. Its NuGet v3 source is `https://nuget.pkg.github.com/marius-bughiu/index.json`. [GitHub Packages feed instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
 
+## Try the SDK alongside an existing installation
+
+Use a separate folder for the first run. You can check the toolchain without changing `PATH`, running an installer or editing a project's `global.json`.
+
+1. Open the [latest release](https://github.com/marius-bughiu/dotnet/releases/latest) and download **one SDK archive** and `SHA256SUMS` from the same release. The examples below use [8.0.1160](https://github.com/marius-bughiu/dotnet/releases/tag/forever-8.0.1160). For another release, use its filenames and versions.
+2. Check the archive with `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `sha256sum <file>` on Linux. Compare the entire hash with the line for that filename in `SHA256SUMS`. Stop if it differs or is missing. This checks file integrity. See the [signing policy](#code-signing-policy) for publisher information.
+3. Extract the archive into an empty folder outside your project, open a terminal there and use the local executable below.
+
+| Target | SDK archive for 8.0.1160 | Check the SDK | List included runtimes |
+| --- | --- | --- | --- |
+| Windows x64, PowerShell | `installer--dotnet-sdk-8.0.134-forever.1160-win-x64.zip` | `.\dotnet.exe --list-sdks` | `.\dotnet.exe --list-runtimes` |
+| CentOS 9 x64, Bash | `dotnet--dotnet-sdk-8.0.134-forever.1160-centos.9-x64.tar.gz` | `./dotnet --list-sdks` | `./dotnet --list-runtimes` |
+
+Expect SDK `8.0.134-forever.1160` and both `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` at `8.0.1160`. The Windows ZIP also includes `Microsoft.WindowsDesktop.App` at that version. Check that the paths point into the folder you just extracted. A runtime archive contains no SDK. The `sdk--dotnet-toolset-internal` asset is for assembling the distribution.
+
+Before using the SDK in a project, run the same executable by its full path with `--version` from the project directory. If SDK selection fails, check [the version and prerelease setting](#release-versions) in any applicable `global.json`. To finish the trial, close processes using the extracted folder and remove that folder.
+
+## Support development
+
+If you rely on Forever CLR, [sponsor Marius on GitHub](https://github.com/sponsors/marius-bughiu) to help maintain the builds and regression tests. Sponsorship is optional. For a build problem, include the release tag, archive name, OS and expected and actual versions in a [project issue](https://github.com/marius-bughiu/dotnet/issues). Omit local paths, private feeds and credentials.
+
 ## Code signing policy
 
 The Windows x64 SDK installer in release `8.0.1160` is unsigned. For future releases, the project intends to sign the installer EXE and its embedded WiX Burn engine through SignPath.io, using a certificate issued to SignPath Foundation. Signing depends on acceptance into the Foundation’s open-source program. Each signed release will identify its publisher and provide the installer SHA-256. [SignPath.io](https://about.signpath.io/) · [SignPath Foundation](https://signpath.org/) · [Windows installer signing procedure](https://github.com/marius-bughiu/installer/blob/release/8.0.1xx/.github/fork-release/windows-candidate.md#code-signing)
